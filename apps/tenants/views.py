@@ -241,6 +241,8 @@ class MemberListView(ListAPIView):
     serializer_class = MembershipSerializer
 
     def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False) or not hasattr(self.request, "tenant"):
+            return Membership.objects.none()
         return (
             Membership.objects.using("default")
             .filter(tenant=self.request.tenant)
@@ -251,6 +253,7 @@ class MemberListView(ListAPIView):
 
 class MemberDetailView(APIView):
     permission_classes = [IsAuthenticated, CanManageMembers]
+    serializer_class = MemberRoleUpdateSerializer
 
     def get_object(self, pk):
         membership = (
@@ -351,6 +354,8 @@ class InvitationListCreateView(ListCreateAPIView):
         return InvitationSerializer
 
     def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False) or not hasattr(self.request, "tenant"):
+            return Invitation.objects.none()
         qs = (
             Invitation.objects.using("default")
             .filter(tenant=self.request.tenant)
@@ -433,6 +438,7 @@ class InvitationListCreateView(ListCreateAPIView):
 
 class InvitationRevokeView(APIView):
     permission_classes = [IsAuthenticated, CanManageMembers]
+    serializer_class = InvitationSerializer
 
     def post(self, request, pk):
         invitation = (
@@ -472,6 +478,7 @@ class InvitationRevokeView(APIView):
 
 class InvitationAcceptView(APIView):
     permission_classes = [IsAuthenticated]
+    serializer_class = InvitationAcceptSerializer
 
     def post(self, request):
         serializer = InvitationAcceptSerializer(data=request.data)
@@ -581,6 +588,8 @@ class AuditLogListView(ListAPIView):
     serializer_class = AuditLogSerializer
 
     def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False) or not hasattr(self.request, "tenant"):
+            return AuditLog.objects.none()
         qs = (
             AuditLog.objects.using("default")
             .filter(tenant=self.request.tenant)
