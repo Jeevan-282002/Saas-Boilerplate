@@ -25,6 +25,11 @@ jobs:
         image: redis:7
         ports:
           - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -39,9 +44,40 @@ jobs:
         run: |
           psql -h localhost -U app -d app -c "CREATE DATABASE tenant_a"
           psql -h localhost -U app -d app -c "CREATE DATABASE tenant_b"
+      - name: Verify fresh PostgreSQL migrations and database routing
+        run: |
+          python manage.py migrate --database default --noinput
+          python manage.py migrate --database tenant_a --noinput
+          python manage.py migrate --database tenant_b --noinput
+          python - <<'PY'
+          import os
+          import django
+
+          os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
+          django.setup()
+
+          from django.db import connections
+
+          default_tables = set(connections["default"].introspection.table_names())
+          tenant_tables = set(connections["tenant_a"].introspection.table_names())
+          assert "tenants_tenant" in default_tables
+          assert "projects_project" not in default_tables
+          assert "projects_project" in tenant_tables
+          assert "tenants_tenant" not in tenant_tables
+          print("Fresh PostgreSQL central and tenant migrations passed")
+          PY
+        env:
+          DJANGO_ENV: test
+          DJANGO_SECRET_KEY: ci-only-secret-50-characters-long-for-testing-purposes-12345
+          DJANGO_DEBUG: "true"
+          DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1,testserver
+          DATABASE_URL: ******localhost:5432/app
+          DJANGO_TENANT_DATABASES: '{"tenant_a":"******localhost:5432/tenant_a","tenant_b":"******localhost:5432/tenant_b"}'
+          DJANGO_ALLOW_DEFAULT_TENANT: "false"
       - name: Run pytest
         run: pytest --junitxml=test-results.xml
         env:
+          DJANGO_ENV: test
           DJANGO_SECRET_KEY: ci-only-secret-50-characters-long-for-testing-purposes-12345
           DJANGO_DEBUG: "true"
           DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1,testserver
@@ -80,12 +116,95 @@ jobs:
               counts[case.attrib["name"]] = counts.get(case.attrib["name"], 0) + 1
           missing = expected - counts.keys()
           duplicates = {name for name, count in counts.items() if count != 1}
+          skipped = [
+              case.attrib.get("name")
+              for case in ET.parse("test-results.xml").iter("testcase")
+              if case.find("skipped") is not None
+          ]
           assert not missing, f"PostgreSQL tests were not reported: {sorted(missing)}"
           assert not duplicates, f"Duplicate PostgreSQL test results: {sorted(duplicates)}"
+          assert not skipped, f"Tests unexpectedly skipped with PostgreSQL configured: {skipped}"
           for case in cases:
               name = case.attrib["name"]
               assert case.find("skipped") is None, f"{name} was skipped"
               assert case.find("failure") is None, f"{name} failed"
               assert case.find("error") is None, f"{name} errored"
           print(f"All {len(expected)} PostgreSQL integration tests passed")
+          PY
+      - name: Verify Redis cache and Celery task round-trip
+        env:
+          DJANGO_ENV: test
+          DJANGO_DEBUG: "false"
+          DJANGO_SECRET_KEY: ci-only-secret-50-characters-long-for-testing-purposes-12345
+          DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1,testserver
+          DATABASE_URL: ******localhost:5432/app
+          REDIS_URL: redis://localhost:6379/0
+          DJANGO_CACHE_URL: redis://localhost:6379/1
+        run: |
+          set -euo pipefail
+          celery -A config worker --pool=solo --loglevel=WARNING --concurrency=1 &
+          worker_pid=$!
+          trap 'kill "$worker_pid" 2>/dev/null || true; wait "$worker_pid" 2>/dev/null || true' EXIT
+          python - <<'PY'
+          import os
+
+          os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
+          import django
+
+          django.setup()
+
+          from config.celery import app
+          from django.core.cache import cache
+          from django.conf import settings
+
+          from apps.projects.tasks import example_task
+
+          assert app.conf.broker_url == settings.REDIS_URL
+          assert app.conf.result_backend == settings.REDIS_URL
+          assert app.tasks.get(example_task.name) is not None
+          cache_key = "ci-redis-integration-check"
+          cache.set(cache_key, "connected", timeout=30)
+          assert cache.get(cache_key) == "connected", "Redis cache round-trip failed"
+
+          result = example_task.apply_async(args=["celery-redis-connected"])
+          assert result.get(timeout=30, propagate=True) == "celery-redis-connected"
+          print("Redis cache and Celery worker task round-trip passed")
+          PY
+      - name: Verify fresh SQLite suite
+        run: pytest -q --junitxml=sqlite-test-results.xml
+        env:
+          DJANGO_ENV: test
+          DJANGO_SECRET_KEY: local-test-secret-not-production
+          DJANGO_DEBUG: "true"
+          DATABASE_URL: "sqlite:///:memory:"
+          DJANGO_ALLOW_DEFAULT_TENANT: "true"
+      - name: Verify SQLite skips only PostgreSQL integration tests
+        run: |
+          python - <<'PY'
+          import xml.etree.ElementTree as ET
+
+          expected_skips = {
+              "test_each_tenant_reads_only_its_own_database",
+              "test_cross_tenant_object_id_cannot_be_read_modified_or_deleted",
+              "test_tenant_write_uses_selected_database",
+              "test_concurrent_project_creation_cannot_exceed_plan_limit",
+              "test_unknown_tenant_host_is_rejected",
+              "test_inactive_tenant_host_is_rejected",
+              "test_user_without_membership_cannot_select_tenant",
+              "test_unconfigured_tenant_database_alias_fails_without_fallback",
+              "test_unavailable_tenant_database_does_not_fall_back",
+              "test_concurrent_tenant_requests_do_not_share_context_or_data",
+              "test_partial_database_creation_can_be_recovered_without_dropping_database",
+              "test_signup_creates_and_routes_to_a_migrated_tenant_database",
+          }
+          skipped = [
+              case.attrib.get("name")
+              for case in ET.parse("sqlite-test-results.xml").iter("testcase")
+              if case.find("skipped") is not None
+          ]
+          if set(skipped) != expected_skips or len(skipped) != len(expected_skips):
+              raise SystemExit(
+                  f"Unexpected SQLite skips; expected {sorted(expected_skips)}, got {sorted(skipped)}"
+              )
+          print(f"SQLite suite skipped only the {len(expected_skips)} PostgreSQL cases")
           PY

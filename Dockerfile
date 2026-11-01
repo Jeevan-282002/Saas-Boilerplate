@@ -13,7 +13,7 @@ COPY config ./config
 COPY apps ./apps
 COPY manage.py ./
 RUN pip install --upgrade pip && pip install .
-RUN DJANGO_SECRET_KEY=build-only-secret DJANGO_DEBUG=true python manage.py collectstatic --noinput
+RUN DJANGO_ENV=development DJANGO_SECRET_KEY=build-only-secret DJANGO_DEBUG=true python manage.py collectstatic --noinput
 
 USER django
 EXPOSE 8000

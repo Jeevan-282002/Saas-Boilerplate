@@ -19,11 +19,15 @@
     }
   </script>
   <style>
+    html, body {
+      overflow-x: hidden;
+      max-width: 100vw;
+    }
     .kanban-col { min-height: 480px; }
     .status-badge { font-size: 0.72rem; padding: 2px 8px; border-radius: 9999px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; }
   </style>
 </head>
-<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col font-sans antialiased">
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col font-sans antialiased overflow-x-hidden">
 
   <!-- TOP NAVIGATION -->
   <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
@@ -41,12 +45,12 @@
       </div>
 
       <!-- Organization Switcher & Profile -->
-      <div id="authNavSection" class="flex items-center space-x-4">
+      <div id="authNavSection" class="flex items-center space-x-2 sm:space-x-4">
         <!-- Active Org Selector -->
-        <div id="orgSelectorWrapper" class="hidden flex items-center space-x-2 bg-slate-100 py-1.5 px-3 rounded-lg border border-slate-200">
+        <div id="orgSelectorWrapper" class="hidden flex items-center space-x-1.5 sm:space-x-2 bg-slate-100 py-1.5 px-2 sm:px-3 rounded-lg border border-slate-200">
           <i class="fa-solid fa-building text-slate-500 text-xs"></i>
-          <span class="text-xs font-medium text-slate-500">Org:</span>
-          <select id="activeOrgSelect" onchange="switchOrganization(this.value)" class="bg-transparent text-sm font-semibold text-slate-800 focus:outline-none cursor-pointer">
+          <span class="text-xs font-medium text-slate-500 hidden sm:inline">Org:</span>
+          <select id="activeOrgSelect" onchange="switchOrganization(this.value)" class="bg-transparent text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none cursor-pointer max-w-[105px] sm:max-w-[180px] truncate">
             <option value="">Loading orgs...</option>
           </select>
           <button onclick="openModal('createOrgModal')" title="Create Organization" class="text-brand-600 hover:text-brand-700 ml-1">
@@ -55,7 +59,7 @@
         </div>
 
         <!-- User Role Tag -->
-        <div id="userRoleBadge" class="hidden text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-200 text-slate-700">
+        <div id="userRoleBadge" class="hidden sm:inline-flex text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-200 text-slate-700">
           <i class="fa-solid fa-shield-halved mr-1"></i><span id="userRoleText">MEMBER</span>
         </div>
 
@@ -65,8 +69,8 @@
           <button onclick="openAuthModal('register')" class="text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 px-4 py-1.5 rounded-lg shadow-sm">Sign Up</button>
         </div>
 
-        <div id="userProfileDropdown" class="hidden flex items-center space-x-3">
-          <span id="navUsername" class="text-sm font-medium text-slate-700">user</span>
+        <div id="userProfileDropdown" class="hidden flex items-center space-x-2 sm:space-x-3">
+          <span id="navUsername" class="text-xs sm:text-sm font-medium text-slate-700">user</span>
           <button onclick="logout()" title="Sign Out" class="text-slate-400 hover:text-rose-600 transition">
             <i class="fa-solid fa-right-from-bracket"></i>
           </button>
@@ -162,17 +166,17 @@
       </div>
 
       <!-- TABS NAVIGATION -->
-      <div class="border-b border-slate-200 flex space-x-6">
-        <button onclick="switchTab('tasksTab')" id="tabBtn-tasksTab" class="py-3 text-sm font-semibold border-b-2 border-brand-600 text-brand-600">
+      <div class="border-b border-slate-200 flex space-x-6 overflow-x-auto whitespace-nowrap">
+        <button onclick="switchTab('tasksTab')" id="tabBtn-tasksTab" class="py-3 text-sm font-semibold border-b-2 border-brand-600 text-brand-600 shrink-0">
           <i class="fa-solid fa-columns mr-1.5"></i> Tasks & Projects
         </button>
-        <button onclick="switchTab('membersTab')" id="tabBtn-membersTab" class="py-3 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800">
+        <button onclick="switchTab('membersTab')" id="tabBtn-membersTab" class="py-3 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 shrink-0">
           <i class="fa-solid fa-users mr-1.5"></i> Team Members & RBAC
         </button>
-        <button onclick="switchTab('subscriptionTab')" id="tabBtn-subscriptionTab" class="py-3 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800">
+        <button onclick="switchTab('subscriptionTab')" id="tabBtn-subscriptionTab" class="py-3 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 shrink-0">
           <i class="fa-solid fa-credit-card mr-1.5"></i> Plans & Billing
         </button>
-        <button onclick="switchTab('auditTab')" id="tabBtn-auditTab" class="py-3 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800">
+        <button onclick="switchTab('auditTab')" id="tabBtn-auditTab" class="py-3 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 shrink-0">
           <i class="fa-solid fa-clock-rotate-left mr-1.5"></i> Audit Logs
         </button>
       </div>
@@ -189,6 +193,9 @@
             </select>
             <button onclick="openModal('createProjectModal')" id="createProjectBtn" class="text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 px-3 py-1.5 rounded-lg transition">
               <i class="fa-solid fa-folder-plus mr-1"></i> New Project
+            </button>
+            <button onclick="handleDeleteSelectedProject()" id="deleteProjectBtn" title="Delete selected project" class="hidden text-xs font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 px-2.5 py-1.5 rounded-lg transition">
+              <i class="fa-solid fa-trash-can mr-1"></i> Delete Project
             </button>
           </div>
           
@@ -262,7 +269,7 @@
         </div>
 
         <!-- Members Table -->
-        <div class="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
+        <div class="bg-white rounded-xl border border-slate-200 overflow-x-auto shadow-sm">
           <table class="w-full text-left text-sm">
             <thead class="bg-slate-50 text-slate-500 text-xs uppercase font-semibold border-b border-slate-200">
               <tr>
@@ -368,7 +375,7 @@
           </button>
         </div>
 
-        <div class="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
+        <div class="bg-white rounded-xl border border-slate-200 overflow-x-auto shadow-sm">
           <table class="w-full text-left text-sm">
             <thead class="bg-slate-50 text-slate-500 text-xs uppercase font-semibold border-b border-slate-200">
               <tr>
@@ -697,10 +704,10 @@
     function switchTab(tabId) {
       ['tasksTab', 'membersTab', 'subscriptionTab', 'auditTab'].forEach(t => {
         document.getElementById(t).classList.add('hidden');
-        document.getElementById(`tabBtn-${t}`).className = 'py-3 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800';
+        document.getElementById(`tabBtn-${t}`).className = 'py-3 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 shrink-0';
       });
       document.getElementById(tabId).classList.remove('hidden');
-      document.getElementById(`tabBtn-${tabId}`).className = 'py-3 text-sm font-semibold border-b-2 border-brand-600 text-brand-600';
+      document.getElementById(`tabBtn-${tabId}`).className = 'py-3 text-sm font-semibold border-b-2 border-brand-600 text-brand-600 shrink-0';
 
       if (tabId === 'auditTab') loadAuditLogs();
       if (tabId === 'membersTab') loadMembers();
@@ -767,6 +774,8 @@
       if (createTaskBtn) createTaskBtn.style.display = isViewer ? 'none' : 'block';
       if (createProjectBtn) createProjectBtn.style.display = isViewer ? 'none' : 'block';
       if (inviteMemberBtn) inviteMemberBtn.style.display = (currentRole.toLowerCase() === 'admin' || currentRole.toLowerCase() === 'owner') ? 'block' : 'none';
+      const delBtn = document.getElementById('deleteProjectBtn');
+      if (delBtn && isViewer) delBtn.classList.add('hidden');
     }
 
     async function handleCreateOrganization(e) {
@@ -884,11 +893,32 @@
     }
 
     function filterTasksByProject(projectId) {
+      const isViewer = currentRole.toLowerCase() === 'viewer';
+      const delBtn = document.getElementById('deleteProjectBtn');
+      if (delBtn) {
+        delBtn.classList.toggle('hidden', !projectId || isViewer);
+      }
       if (!projectId) {
         renderKanban(currentTasks);
       } else {
         const filtered = currentTasks.filter(t => String(t.project) === String(projectId));
         renderKanban(filtered);
+      }
+    }
+
+    async function handleDeleteSelectedProject() {
+      const select = document.getElementById('projectFilterSelect');
+      const projectId = select.value;
+      if (!projectId) return;
+      const proj = currentProjects.find(p => String(p.id) === String(projectId));
+      const projName = proj ? proj.name : `Project #${projectId}`;
+      if (!confirm(`Are you sure you want to delete project '${projName}'?`)) return;
+      try {
+        await apiRequest(`/api/projects/${projectId}/`, 'DELETE');
+        showToast(`Project '${projName}' deleted.`, 'info');
+        loadAllOrgData();
+      } catch (err) {
+        showToast(err.message, 'error');
       }
     }
 
@@ -926,12 +956,15 @@
             <div class="pt-2 border-t border-slate-100 flex items-center justify-between text-xs text-slate-400">
               <span class="flex items-center"><i class="fa-solid fa-user mr-1 text-[10px]"></i> ${task.assignee_id ? `User #${task.assignee_id}` : 'Unassigned'}</span>
               ${!isViewer ? `
-                <select onchange="updateTaskStatus(${task.id}, this.value)" class="bg-slate-50 border border-slate-200 text-[11px] rounded px-1.5 py-0.5 text-slate-700 cursor-pointer">
-                  <option value="todo" ${task.status === 'todo' ? 'selected' : ''}>To Do</option>
-                  <option value="in_progress" ${task.status === 'in_progress' ? 'selected' : ''}>In Progress</option>
-                  <option value="blocked" ${task.status === 'blocked' ? 'selected' : ''}>Blocked</option>
-                  <option value="done" ${task.status === 'done' ? 'selected' : ''}>Done</option>
-                </select>
+                <div class="flex items-center space-x-1.5">
+                  <select onchange="updateTaskStatus(${task.id}, this.value)" class="bg-slate-50 border border-slate-200 text-[11px] rounded px-1.5 py-0.5 text-slate-700 cursor-pointer">
+                    <option value="todo" ${task.status === 'todo' ? 'selected' : ''}>To Do</option>
+                    <option value="in_progress" ${task.status === 'in_progress' ? 'selected' : ''}>In Progress</option>
+                    <option value="blocked" ${task.status === 'blocked' ? 'selected' : ''}>Blocked</option>
+                    <option value="done" ${task.status === 'done' ? 'selected' : ''}>Done</option>
+                  </select>
+                  <button onclick="deleteTask(${task.id})" title="Delete Task" class="text-slate-400 hover:text-rose-600 transition"><i class="fa-solid fa-trash-can text-[11px]"></i></button>
+                </div>
               ` : `<span class="uppercase font-semibold text-[10px]">${task.status}</span>`}
             </div>
           `;
@@ -973,8 +1006,27 @@
       }
     }
 
+    async function deleteTask(taskId) {
+      try {
+        await apiRequest(`/api/tasks/${taskId}/`, 'DELETE');
+        showToast('Task deleted.', 'info');
+        loadAllOrgData();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
     // Team Members & Invitations
     async function loadMembers() {
+      const canManage = currentRole.toLowerCase() === 'admin' || currentRole.toLowerCase() === 'owner';
+      if (!canManage) {
+        const tbody = document.getElementById('membersTableBody');
+        if (tbody) tbody.innerHTML = '<tr><td colspan="5" class="px-6 py-4 text-center text-slate-400">Viewing team members requires Admin or Owner privileges.</td></tr>';
+        const container = document.getElementById('invitationsList');
+        if (container) container.innerHTML = '<p class="text-xs text-slate-400">Managing invitations requires Admin or Owner privileges.</p>';
+        return;
+      }
+
       try {
         const data = await apiRequest('/api/members/');
         currentMembers = data.results || data || [];
@@ -1026,6 +1078,16 @@
       try {
         await apiRequest(`/api/members/${membershipId}/`, 'PATCH', { role });
         showToast('Member role updated!', 'success');
+        loadMembers();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    async function removeMember(membershipId) {
+      try {
+        await apiRequest(`/api/members/${membershipId}/`, 'DELETE');
+        showToast('Team member removed.', 'info');
         loadMembers();
       } catch (err) {
         showToast(err.message, 'error');
@@ -1092,6 +1154,7 @@
 
     // Subscription & Plan Upgrades
     function highlightActivePlan(currentPlanCode) {
+      const canManage = currentRole.toLowerCase() === 'admin' || currentRole.toLowerCase() === 'owner';
       ['free', 'pro', 'business'].forEach(code => {
         const card = document.getElementById(`planCard-${code}`);
         const btn = document.getElementById(`planBtn-${code}`);
@@ -1102,6 +1165,11 @@
           btn.innerText = 'Current Active Plan';
           btn.disabled = true;
           btn.className = 'mt-6 w-full text-xs font-bold py-2.5 rounded-lg bg-slate-200 text-slate-500 cursor-not-allowed';
+        } else if (!canManage) {
+          card.classList.remove('ring-2', 'ring-brand-600');
+          btn.disabled = true;
+          btn.innerText = 'Admin Access Required';
+          btn.className = 'mt-6 w-full text-xs font-bold py-2.5 rounded-lg bg-slate-100 text-slate-400 cursor-not-allowed';
         } else {
           card.classList.remove('ring-2', 'ring-brand-600');
           btn.disabled = false;
@@ -1125,6 +1193,13 @@
 
     // Audit Logs
     async function loadAuditLogs() {
+      const canManage = currentRole.toLowerCase() === 'admin' || currentRole.toLowerCase() === 'owner';
+      if (!canManage) {
+        const tbody = document.getElementById('auditTableBody');
+        if (tbody) tbody.innerHTML = '<tr><td colspan="5" class="px-6 py-4 text-center text-slate-400">Viewing audit history requires Admin or Owner privileges.</td></tr>';
+        return;
+      }
+
       try {
         const data = await apiRequest('/api/audit-logs/');
         const logs = data.results || data || [];
@@ -1185,3 +1260,4 @@
   </script>
 </body>
 </html>
+

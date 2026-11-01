@@ -76,6 +76,17 @@ class E2EWorkflowRunner:
                 Membership.objects.using("default").filter(tenant=t).delete()
                 t.delete()
 
+        for slug in ["e2e-tech-corp", "competitor-global"]:
+            t = Tenant.objects.using("default").filter(slug=slug).first()
+            if t:
+                from apps.subscriptions.models import Subscription
+                from apps.tenants.models import AuditLog
+                AuditLog.objects.using("default").filter(tenant=t).delete()
+                Invitation.objects.using("default").filter(tenant=t).delete()
+                Subscription.objects.using("default").filter(tenant=t).delete()
+                Membership.objects.using("default").filter(tenant=t).delete()
+                t.delete()
+
         self.test_1_authentication()
         self.test_2_multi_tenancy()
         self.test_3_subscriptions()

@@ -14,3 +14,8 @@ media/
 terraform.tfvars
 
 *.sqlite3
+
+# Local scratch and temporary recordings
+scratch/
+artifacts/demo/raw_recordings/
+

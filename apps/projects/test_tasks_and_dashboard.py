@@ -231,3 +231,4 @@ class TaskAndDashboardTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "TaskFlow")
         self.assertContains(response, "Multi-Tenant Project Management SaaS")
+

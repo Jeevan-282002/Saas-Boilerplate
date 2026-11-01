@@ -22,6 +22,8 @@ class IsProjectOwnerOrHasChangePermission(BasePermission):
             .first()
         )
         request.membership = membership
+        if request.headers.get("X-Organization") and not membership:
+            raise PermissionDenied("You are not a member of the selected organization.")
         if membership:
             if membership.role == Membership.Role.VIEWER and request.method not in SAFE_METHODS:
                 raise PermissionDenied("Viewers have read-only access.")
@@ -79,6 +81,8 @@ class IsTaskMemberOrAdmin(BasePermission):
             .first()
         )
         request.membership = membership
+        if request.headers.get("X-Organization") and not membership:
+            raise PermissionDenied("You are not a member of the selected organization.")
         if membership:
             if membership.role == Membership.Role.VIEWER and request.method not in SAFE_METHODS:
                 raise PermissionDenied("Viewers have read-only access.")
