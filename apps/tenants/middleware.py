@@ -13,7 +13,10 @@ class TenantMiddleware:
 
     def __call__(self, request):
         central_path = (
-            request.path.startswith("/admin/")
+            request.path == "/"
+            or request.path.startswith("/dashboard/")
+            or request.path.startswith("/static/")
+            or request.path.startswith("/admin/")
             or request.path.startswith("/api/auth/")
             or request.path.startswith("/api/organizations/")
             or request.path == "/api/invitations/accept/"

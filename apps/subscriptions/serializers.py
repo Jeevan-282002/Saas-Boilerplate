@@ -44,6 +44,10 @@ class CancelSubscriptionSerializer(serializers.Serializer):
     immediately = serializers.BooleanField(required=False, default=False)
 
 
+class ChangePlanSerializer(serializers.Serializer):
+    plan_code = serializers.CharField(max_length=32)
+
+
 class UsageMetricSerializer(serializers.Serializer):
     used = serializers.IntegerField()
     limit = serializers.IntegerField(allow_null=True)

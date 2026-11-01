@@ -1,0 +1,1187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TaskFlow — Multi-Tenant Project Management SaaS</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            brand: { 50: '#eef2ff', 100: '#e0e7ff', 500: '#6366f1', 600: '#4f46e5', 700: '#4338ca' }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    .kanban-col { min-height: 480px; }
+    .status-badge { font-size: 0.72rem; padding: 2px 8px; border-radius: 9999px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col font-sans antialiased">
+
+  <!-- TOP NAVIGATION -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+      
+      <!-- Logo & SaaS Brand -->
+      <div class="flex items-center space-x-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-brand-600 to-indigo-400 flex items-center justify-center text-white shadow-md shadow-indigo-200">
+          <i class="fa-solid fa-cubes-stacked text-lg"></i>
+        </div>
+        <div>
+          <span class="text-xl font-bold tracking-tight text-slate-900">TaskFlow <span class="text-brand-600 text-sm font-semibold uppercase bg-indigo-50 px-2 py-0.5 rounded-md border border-indigo-100">SaaS</span></span>
+          <p class="text-xs text-slate-400 hidden sm:block">Multi-Tenant Django Foundation</p>
+        </div>
+      </div>
+
+      <!-- Organization Switcher & Profile -->
+      <div id="authNavSection" class="flex items-center space-x-4">
+        <!-- Active Org Selector -->
+        <div id="orgSelectorWrapper" class="hidden flex items-center space-x-2 bg-slate-100 py-1.5 px-3 rounded-lg border border-slate-200">
+          <i class="fa-solid fa-building text-slate-500 text-xs"></i>
+          <span class="text-xs font-medium text-slate-500">Org:</span>
+          <select id="activeOrgSelect" onchange="switchOrganization(this.value)" class="bg-transparent text-sm font-semibold text-slate-800 focus:outline-none cursor-pointer">
+            <option value="">Loading orgs...</option>
+          </select>
+          <button onclick="openModal('createOrgModal')" title="Create Organization" class="text-brand-600 hover:text-brand-700 ml-1">
+            <i class="fa-solid fa-circle-plus"></i>
+          </button>
+        </div>
+
+        <!-- User Role Tag -->
+        <div id="userRoleBadge" class="hidden text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-200 text-slate-700">
+          <i class="fa-solid fa-shield-halved mr-1"></i><span id="userRoleText">MEMBER</span>
+        </div>
+
+        <!-- Auth buttons -->
+        <div id="unauthBtns" class="flex items-center space-x-2">
+          <button onclick="openAuthModal('login')" class="text-sm font-semibold text-slate-700 hover:text-slate-900 px-3 py-1.5">Sign In</button>
+          <button onclick="openAuthModal('register')" class="text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 px-4 py-1.5 rounded-lg shadow-sm">Sign Up</button>
+        </div>
+
+        <div id="userProfileDropdown" class="hidden flex items-center space-x-3">
+          <span id="navUsername" class="text-sm font-medium text-slate-700">user</span>
+          <button onclick="logout()" title="Sign Out" class="text-slate-400 hover:text-rose-600 transition">
+            <i class="fa-solid fa-right-from-bracket"></i>
+          </button>
+        </div>
+      </div>
+
+    </div>
+  </header>
+
+  <!-- MAIN CONTAINER -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+    <!-- WELCOME / HERO CALLOUT FOR UNAUTHENTICATED USERS -->
+    <div id="unauthHero" class="bg-white rounded-2xl p-8 sm:p-12 text-center border border-slate-200 shadow-sm my-8">
+      <div class="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-indigo-50 text-brand-600 text-3xl mb-4">
+        <i class="fa-solid fa-rocket"></i>
+      </div>
+      <h1 class="text-3xl font-extrabold text-slate-900 tracking-tight sm:text-4xl">Multi-Tenant Project Management SaaS</h1>
+      <p class="mt-4 text-base text-slate-600 max-w-2xl mx-auto">
+        Built on top of Django SaaS Boilerplate with isolated tenant databases, organization RBAC, quotas, audit logs, background jobs, and live API endpoints.
+      </p>
+      <div class="mt-8 flex justify-center space-x-4">
+        <button onclick="openAuthModal('register')" class="bg-brand-600 text-white font-semibold px-6 py-2.5 rounded-xl hover:bg-brand-700 shadow-md shadow-indigo-100">
+          Get Started — Register Free
+        </button>
+        <button onclick="openAuthModal('login')" class="bg-white text-slate-700 border border-slate-300 font-semibold px-6 py-2.5 rounded-xl hover:bg-slate-50">
+          Sign In
+        </button>
+      </div>
+    </div>
+
+    <!-- AUTHENTICATED DASHBOARD VIEW -->
+    <div id="authenticatedApp" class="hidden space-y-6">
+
+      <!-- TOP METRIC CARDS & SUBSCRIPTION STATUS ROW -->
+      <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+        
+        <!-- Total Projects -->
+        <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
+          <div>
+            <p class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Total Projects</p>
+            <h3 id="statTotalProjects" class="text-2xl font-bold text-slate-900 mt-1">0</h3>
+          </div>
+          <div class="w-11 h-11 rounded-lg bg-indigo-50 text-brand-600 flex items-center justify-center text-lg">
+            <i class="fa-solid fa-folder-tree"></i>
+          </div>
+        </div>
+
+        <!-- Total Tasks -->
+        <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
+          <div>
+            <p class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Total Tasks</p>
+            <h3 id="statTotalTasks" class="text-2xl font-bold text-slate-900 mt-1">0</h3>
+          </div>
+          <div class="w-11 h-11 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center text-lg">
+            <i class="fa-solid fa-list-check"></i>
+          </div>
+        </div>
+
+        <!-- Completed Tasks -->
+        <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
+          <div>
+            <p class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Done</p>
+            <h3 id="statCompletedTasks" class="text-2xl font-bold text-slate-900 mt-1">0</h3>
+          </div>
+          <div class="w-11 h-11 rounded-lg bg-teal-50 text-teal-600 flex items-center justify-center text-lg">
+            <i class="fa-solid fa-circle-check"></i>
+          </div>
+        </div>
+
+        <!-- Subscription & Limit Meter -->
+        <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Plan & Quota</span>
+            <span id="planBadge" class="text-xs font-bold uppercase px-2 py-0.5 rounded bg-brand-100 text-brand-700">FREE</span>
+          </div>
+          <div class="space-y-1">
+            <div class="flex justify-between text-xs text-slate-600">
+              <span>Projects Quota</span>
+              <span id="quotaText" class="font-semibold">0 / 3</span>
+            </div>
+            <div class="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
+              <div id="quotaBar" class="bg-brand-600 h-2 rounded-full transition-all duration-500" style="width: 0%"></div>
+            </div>
+          </div>
+          <div id="upgradePrompt" class="hidden mt-2 text-right">
+            <button onclick="switchTab('subscriptionTab')" class="text-xs font-bold text-amber-600 hover:text-amber-700 underline">
+              Limit reached! Upgrade to Pro &rarr;
+            </button>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- TABS NAVIGATION -->
+      <div class="border-b border-slate-200 flex space-x-6">
+        <button onclick="switchTab('tasksTab')" id="tabBtn-tasksTab" class="py-3 text-sm font-semibold border-b-2 border-brand-600 text-brand-600">
+          <i class="fa-solid fa-columns mr-1.5"></i> Tasks & Projects
+        </button>
+        <button onclick="switchTab('membersTab')" id="tabBtn-membersTab" class="py-3 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800">
+          <i class="fa-solid fa-users mr-1.5"></i> Team Members & RBAC
+        </button>
+        <button onclick="switchTab('subscriptionTab')" id="tabBtn-subscriptionTab" class="py-3 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800">
+          <i class="fa-solid fa-credit-card mr-1.5"></i> Plans & Billing
+        </button>
+        <button onclick="switchTab('auditTab')" id="tabBtn-auditTab" class="py-3 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800">
+          <i class="fa-solid fa-clock-rotate-left mr-1.5"></i> Audit Logs
+        </button>
+      </div>
+
+      <!-- ================= TAB 1: TASKS & PROJECTS ================= -->
+      <div id="tasksTab" class="space-y-4">
+        
+        <!-- Controls row: Project filter, New Task, New Project -->
+        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center space-x-3">
+            <label class="text-xs font-bold uppercase text-slate-400">Project:</label>
+            <select id="projectFilterSelect" onchange="filterTasksByProject(this.value)" class="text-sm font-medium bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 focus:ring-2 focus:ring-brand-500">
+              <option value="">All Projects</option>
+            </select>
+            <button onclick="openModal('createProjectModal')" id="createProjectBtn" class="text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 px-3 py-1.5 rounded-lg transition">
+              <i class="fa-solid fa-folder-plus mr-1"></i> New Project
+            </button>
+          </div>
+          
+          <button onclick="openModal('createTaskModal')" id="createTaskBtn" class="text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 px-4 py-2 rounded-lg shadow-sm transition">
+            <i class="fa-solid fa-plus mr-1.5"></i> Add Task
+          </button>
+        </div>
+
+        <!-- KANBAN BOARD -->
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+          
+          <!-- Column: To Do -->
+          <div class="bg-slate-100 rounded-xl p-3 border border-slate-200 kanban-col flex flex-col">
+            <div class="flex items-center justify-between pb-2 mb-3 border-b border-slate-200">
+              <span class="text-xs font-bold uppercase text-slate-600 flex items-center">
+                <span class="w-2.5 h-2.5 rounded-full bg-slate-400 mr-2"></span> To Do
+              </span>
+              <span id="colCount-todo" class="text-xs font-semibold px-2 py-0.5 rounded-full bg-white text-slate-600 shadow-2xs">0</span>
+            </div>
+            <div id="kanban-todo" class="space-y-3 flex-1"></div>
+          </div>
+
+          <!-- Column: In Progress -->
+          <div class="bg-slate-100 rounded-xl p-3 border border-slate-200 kanban-col flex flex-col">
+            <div class="flex items-center justify-between pb-2 mb-3 border-b border-slate-200">
+              <span class="text-xs font-bold uppercase text-slate-600 flex items-center">
+                <span class="w-2.5 h-2.5 rounded-full bg-blue-500 mr-2"></span> In Progress
+              </span>
+              <span id="colCount-in_progress" class="text-xs font-semibold px-2 py-0.5 rounded-full bg-white text-slate-600 shadow-2xs">0</span>
+            </div>
+            <div id="kanban-in_progress" class="space-y-3 flex-1"></div>
+          </div>
+
+          <!-- Column: Blocked -->
+          <div class="bg-slate-100 rounded-xl p-3 border border-slate-200 kanban-col flex flex-col">
+            <div class="flex items-center justify-between pb-2 mb-3 border-b border-slate-200">
+              <span class="text-xs font-bold uppercase text-slate-600 flex items-center">
+                <span class="w-2.5 h-2.5 rounded-full bg-rose-500 mr-2"></span> Blocked
+              </span>
+              <span id="colCount-blocked" class="text-xs font-semibold px-2 py-0.5 rounded-full bg-white text-slate-600 shadow-2xs">0</span>
+            </div>
+            <div id="kanban-blocked" class="space-y-3 flex-1"></div>
+          </div>
+
+          <!-- Column: Done -->
+          <div class="bg-slate-100 rounded-xl p-3 border border-slate-200 kanban-col flex flex-col">
+            <div class="flex items-center justify-between pb-2 mb-3 border-b border-slate-200">
+              <span class="text-xs font-bold uppercase text-slate-600 flex items-center">
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 mr-2"></span> Done
+              </span>
+              <span id="colCount-done" class="text-xs font-semibold px-2 py-0.5 rounded-full bg-white text-slate-600 shadow-2xs">0</span>
+            </div>
+            <div id="kanban-done" class="space-y-3 flex-1"></div>
+          </div>
+
+        </div>
+
+      </div>
+
+      <!-- ================= TAB 2: MEMBERS & RBAC ================= -->
+      <div id="membersTab" class="hidden space-y-6">
+        
+        <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
+          <div>
+            <h3 class="text-lg font-bold text-slate-900">Organization Members</h3>
+            <p class="text-xs text-slate-500">Manage user roles, invitations, and access permissions.</p>
+          </div>
+          <button onclick="openModal('inviteMemberModal')" id="inviteMemberBtn" class="text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 px-4 py-2 rounded-lg shadow-sm">
+            <i class="fa-solid fa-envelope mr-1.5"></i> Invite Member
+          </button>
+        </div>
+
+        <!-- Members Table -->
+        <div class="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
+          <table class="w-full text-left text-sm">
+            <thead class="bg-slate-50 text-slate-500 text-xs uppercase font-semibold border-b border-slate-200">
+              <tr>
+                <th class="px-6 py-3">Member</th>
+                <th class="px-6 py-3">Email</th>
+                <th class="px-6 py-3">Role</th>
+                <th class="px-6 py-3">Joined</th>
+                <th class="px-6 py-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="membersTableBody" class="divide-y divide-slate-100">
+              <tr><td colspan="5" class="px-6 py-4 text-center text-slate-400">Loading members...</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Pending Invitations -->
+        <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+          <h4 class="text-sm font-bold uppercase tracking-wider text-slate-400 mb-3">Pending Invitations</h4>
+          <div id="invitationsList" class="space-y-2">
+            <p class="text-xs text-slate-400">No pending invitations.</p>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- ================= TAB 3: SUBSCRIPTION & BILLING ================= -->
+      <div id="subscriptionTab" class="hidden space-y-6">
+        
+        <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
+          <h3 class="text-xl font-bold text-slate-900">Subscription Plans & Limits</h3>
+          <p class="text-sm text-slate-500 mt-1">Upgrade or change your organization plan to unlock higher project and member quotas.</p>
+
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mt-6">
+            
+            <!-- FREE PLAN -->
+            <div id="planCard-free" class="border-2 border-slate-200 rounded-2xl p-6 relative flex flex-col justify-between">
+              <div>
+                <span class="text-xs font-bold text-slate-500 uppercase tracking-widest">Free Plan</span>
+                <div class="mt-2 text-3xl font-extrabold text-slate-900">$0 <span class="text-sm font-normal text-slate-400">/mo</span></div>
+                <p class="text-xs text-slate-500 mt-2">For individuals and testing.</p>
+                <ul class="mt-4 space-y-2 text-xs text-slate-600">
+                  <li><i class="fa-solid fa-check text-emerald-500 mr-2"></i> <strong>3 Projects</strong> limit</li>
+                  <li><i class="fa-solid fa-check text-emerald-500 mr-2"></i> <strong>5 Users</strong> limit</li>
+                  <li><i class="fa-solid fa-check text-emerald-500 mr-2"></i> Standard Support</li>
+                </ul>
+              </div>
+              <button onclick="changePlan('free')" id="planBtn-free" class="mt-6 w-full text-xs font-bold py-2.5 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50">
+                Switch to Free
+              </button>
+            </div>
+
+            <!-- PRO PLAN -->
+            <div id="planCard-pro" class="border-2 border-brand-500 bg-brand-50/20 rounded-2xl p-6 relative flex flex-col justify-between shadow-md shadow-indigo-100">
+              <span class="absolute -top-3 right-6 bg-brand-600 text-white text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full tracking-wide">Popular</span>
+              <div>
+                <span class="text-xs font-bold text-brand-600 uppercase tracking-widest">Pro Plan</span>
+                <div class="mt-2 text-3xl font-extrabold text-slate-900">$29 <span class="text-sm font-normal text-slate-400">/mo</span></div>
+                <p class="text-xs text-slate-500 mt-2">For growing software teams.</p>
+                <ul class="mt-4 space-y-2 text-xs text-slate-600">
+                  <li><i class="fa-solid fa-check text-emerald-500 mr-2"></i> <strong>100 Projects</strong> limit</li>
+                  <li><i class="fa-solid fa-check text-emerald-500 mr-2"></i> <strong>25 Users</strong> limit</li>
+                  <li><i class="fa-solid fa-check text-emerald-500 mr-2"></i> Priority Celery Notification Queue</li>
+                  <li><i class="fa-solid fa-check text-emerald-500 mr-2"></i> Comprehensive Audit Logging</li>
+                </ul>
+              </div>
+              <button onclick="changePlan('pro')" id="planBtn-pro" class="mt-6 w-full text-xs font-bold py-2.5 rounded-lg bg-brand-600 text-white hover:bg-brand-700 shadow-sm">
+                Upgrade to Pro
+              </button>
+            </div>
+
+            <!-- BUSINESS PLAN -->
+            <div id="planCard-business" class="border-2 border-slate-200 rounded-2xl p-6 relative flex flex-col justify-between">
+              <div>
+                <span class="text-xs font-bold text-slate-500 uppercase tracking-widest">Business Plan</span>
+                <div class="mt-2 text-3xl font-extrabold text-slate-900">$99 <span class="text-sm font-normal text-slate-400">/mo</span></div>
+                <p class="text-xs text-slate-500 mt-2">For large enterprises.</p>
+                <ul class="mt-4 space-y-2 text-xs text-slate-600">
+                  <li><i class="fa-solid fa-check text-emerald-500 mr-2"></i> <strong>Unlimited Projects</strong></li>
+                  <li><i class="fa-solid fa-check text-emerald-500 mr-2"></i> <strong>Unlimited Users</strong></li>
+                  <li><i class="fa-solid fa-check text-emerald-500 mr-2"></i> 24/7 Dedicated Support</li>
+                </ul>
+              </div>
+              <button onclick="changePlan('business')" id="planBtn-business" class="mt-6 w-full text-xs font-bold py-2.5 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50">
+                Switch to Business
+              </button>
+            </div>
+
+          </div>
+        </div>
+
+      </div>
+
+      <!-- ================= TAB 4: AUDIT LOGS ================= -->
+      <div id="auditTab" class="hidden space-y-6">
+        <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
+          <div>
+            <h3 class="text-lg font-bold text-slate-900">Activity & Audit History</h3>
+            <p class="text-xs text-slate-500">Immutable trail of projects, tasks, member changes, and security events.</p>
+          </div>
+          <button onclick="loadAuditLogs()" class="text-xs font-semibold px-3 py-1.5 border border-slate-200 rounded-lg hover:bg-slate-50">
+            <i class="fa-solid fa-arrows-rotate mr-1"></i> Refresh
+          </button>
+        </div>
+
+        <div class="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
+          <table class="w-full text-left text-sm">
+            <thead class="bg-slate-50 text-slate-500 text-xs uppercase font-semibold border-b border-slate-200">
+              <tr>
+                <th class="px-6 py-3">Timestamp</th>
+                <th class="px-6 py-3">Action</th>
+                <th class="px-6 py-3">Actor</th>
+                <th class="px-6 py-3">Resource</th>
+                <th class="px-6 py-3">Details</th>
+              </tr>
+            </thead>
+            <tbody id="auditTableBody" class="divide-y divide-slate-100">
+              <tr><td colspan="5" class="px-6 py-4 text-center text-slate-400">Loading audit history...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </div>
+
+  </main>
+
+  <!-- ================= MODALS ================= -->
+
+  <!-- AUTH MODAL (Login / Register) -->
+  <div id="authModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200">
+      <div class="flex justify-between items-center mb-4">
+        <h3 id="authModalTitle" class="text-lg font-bold text-slate-900">Sign In</h3>
+        <button onclick="closeModal('authModal')" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+
+      <!-- Login Form -->
+      <form id="loginForm" onsubmit="handleLogin(event)" class="space-y-4">
+        <div>
+          <label class="block text-xs font-semibold uppercase text-slate-500 mb-1">Username</label>
+          <input type="text" id="loginUsername" required class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-brand-500 focus:outline-none">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold uppercase text-slate-500 mb-1">Password</label>
+          <input type="password" id="loginPassword" required class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-brand-500 focus:outline-none">
+        </div>
+        <button type="submit" class="w-full bg-brand-600 hover:bg-brand-700 text-white font-semibold py-2.5 rounded-lg text-sm shadow-sm transition">
+          Sign In
+        </button>
+        <p class="text-xs text-center text-slate-500">
+          Don't have an account? <a href="#" onclick="openAuthModal('register')" class="text-brand-600 font-bold">Register</a>
+        </p>
+      </form>
+
+      <!-- Register Form -->
+      <form id="registerForm" onsubmit="handleRegister(event)" class="hidden space-y-4">
+        <div>
+          <label class="block text-xs font-semibold uppercase text-slate-500 mb-1">Username</label>
+          <input type="text" id="regUsername" required class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-brand-500 focus:outline-none">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold uppercase text-slate-500 mb-1">Email</label>
+          <input type="email" id="regEmail" required class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-brand-500 focus:outline-none">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold uppercase text-slate-500 mb-1">Password (min 8 chars)</label>
+          <input type="password" id="regPassword" required minlength="8" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-brand-500 focus:outline-none">
+        </div>
+        <button type="submit" class="w-full bg-brand-600 hover:bg-brand-700 text-white font-semibold py-2.5 rounded-lg text-sm shadow-sm transition">
+          Create Account
+        </button>
+        <p class="text-xs text-center text-slate-500">
+          Already have an account? <a href="#" onclick="openAuthModal('login')" class="text-brand-600 font-bold">Sign In</a>
+        </p>
+      </form>
+    </div>
+  </div>
+
+  <!-- CREATE ORGANIZATION MODAL -->
+  <div id="createOrgModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200">
+      <div class="flex justify-between items-center mb-4">
+        <h3 class="text-lg font-bold text-slate-900">Create New Organization</h3>
+        <button onclick="closeModal('createOrgModal')" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <form onsubmit="handleCreateOrganization(event)" class="space-y-4">
+        <div>
+          <label class="block text-xs font-semibold uppercase text-slate-500 mb-1">Organization Name</label>
+          <input type="text" id="newOrgName" placeholder="e.g. Acme Tech" required class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-brand-500 focus:outline-none">
+          <p class="text-[11px] text-slate-400 mt-1">Automatically provisions dedicated database, router domain, and Free subscription plan.</p>
+        </div>
+        <div class="flex justify-end space-x-2">
+          <button type="button" onclick="closeModal('createOrgModal')" class="px-4 py-2 border rounded-lg text-sm text-slate-600 hover:bg-slate-50">Cancel</button>
+          <button type="submit" id="btnSubmitOrg" class="px-4 py-2 bg-brand-600 text-white font-semibold rounded-lg text-sm hover:bg-brand-700">Provision Organization</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- CREATE PROJECT MODAL -->
+  <div id="createProjectModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200">
+      <div class="flex justify-between items-center mb-4">
+        <h3 class="text-lg font-bold text-slate-900">Create New Project</h3>
+        <button onclick="closeModal('createProjectModal')" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <form onsubmit="handleCreateProject(event)" class="space-y-4">
+        <div>
+          <label class="block text-xs font-semibold uppercase text-slate-500 mb-1">Project Name</label>
+          <input type="text" id="newProjectName" placeholder="e.g. Customer Portal 2.0" required class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-brand-500 focus:outline-none">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold uppercase text-slate-500 mb-1">Description</label>
+          <textarea id="newProjectDesc" rows="3" placeholder="Project goals and requirements..." class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-brand-500 focus:outline-none"></textarea>
+        </div>
+        <div class="flex justify-end space-x-2">
+          <button type="button" onclick="closeModal('createProjectModal')" class="px-4 py-2 border rounded-lg text-sm text-slate-600 hover:bg-slate-50">Cancel</button>
+          <button type="submit" class="px-4 py-2 bg-brand-600 text-white font-semibold rounded-lg text-sm hover:bg-brand-700">Create Project</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- CREATE TASK MODAL -->
+  <div id="createTaskModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl border border-slate-200">
+      <div class="flex justify-between items-center mb-4">
+        <h3 class="text-lg font-bold text-slate-900">Add New Task</h3>
+        <button onclick="closeModal('createTaskModal')" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <form onsubmit="handleCreateTask(event)" class="space-y-4">
+        <div>
+          <label class="block text-xs font-semibold uppercase text-slate-500 mb-1">Project</label>
+          <select id="taskProjectSelect" required class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-brand-500 focus:outline-none"></select>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold uppercase text-slate-500 mb-1">Task Title</label>
+          <input type="text" id="taskTitle" placeholder="e.g. Implement OAuth Flow" required class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-brand-500 focus:outline-none">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold uppercase text-slate-500 mb-1">Description</label>
+          <textarea id="taskDesc" rows="2" placeholder="Task details and acceptance criteria..." class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-brand-500 focus:outline-none"></textarea>
+        </div>
+        <div class="grid grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-semibold uppercase text-slate-500 mb-1">Priority</label>
+            <select id="taskPriority" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-brand-500 focus:outline-none">
+              <option value="low">Low</option>
+              <option value="medium" selected>Medium</option>
+              <option value="high">High</option>
+              <option value="urgent">Urgent</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold uppercase text-slate-500 mb-1">Assignee</label>
+            <select id="taskAssignee" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-brand-500 focus:outline-none">
+              <option value="">Unassigned</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold uppercase text-slate-500 mb-1">Due Date</label>
+          <input type="date" id="taskDueDate" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-brand-500 focus:outline-none">
+        </div>
+        <div class="flex justify-end space-x-2 pt-2">
+          <button type="button" onclick="closeModal('createTaskModal')" class="px-4 py-2 border rounded-lg text-sm text-slate-600 hover:bg-slate-50">Cancel</button>
+          <button type="submit" class="px-4 py-2 bg-brand-600 text-white font-semibold rounded-lg text-sm hover:bg-brand-700">Add Task</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- INVITE MEMBER MODAL -->
+  <div id="inviteMemberModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200">
+      <div class="flex justify-between items-center mb-4">
+        <h3 class="text-lg font-bold text-slate-900">Invite Team Member</h3>
+        <button onclick="closeModal('inviteMemberModal')" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <form onsubmit="handleInviteMember(event)" class="space-y-4">
+        <div>
+          <label class="block text-xs font-semibold uppercase text-slate-500 mb-1">Email Address</label>
+          <input type="email" id="inviteEmail" placeholder="colleague@example.com" required class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-brand-500 focus:outline-none">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold uppercase text-slate-500 mb-1">Assigned Role</label>
+          <select id="inviteRole" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-brand-500 focus:outline-none">
+            <option value="member" selected>Member (Read/Write Tasks)</option>
+            <option value="admin">Admin (Manage Members & Projects)</option>
+            <option value="viewer">Viewer (Read-Only)</option>
+          </select>
+        </div>
+        <div class="flex justify-end space-x-2 pt-2">
+          <button type="button" onclick="closeModal('inviteMemberModal')" class="px-4 py-2 border rounded-lg text-sm text-slate-600 hover:bg-slate-50">Cancel</button>
+          <button type="submit" class="px-4 py-2 bg-brand-600 text-white font-semibold rounded-lg text-sm hover:bg-brand-700">Send Invitation</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- TOAST NOTIFICATION CONTAINER -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 space-y-2"></div>
+
+  <!-- APPLICATION JAVASCRIPT -->
+  <script>
+    // State
+    let authToken = localStorage.getItem('token') || '';
+    let currentUsername = localStorage.getItem('username') || '';
+    let organizations = [];
+    let currentOrgSlug = localStorage.getItem('activeOrg') || '';
+    let currentRole = 'MEMBER';
+    let currentProjects = [];
+    let currentTasks = [];
+    let currentMembers = [];
+
+    // Helper: Toast
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const toast = document.createElement('div');
+      const colors = {
+        success: 'bg-emerald-600 text-white',
+        error: 'bg-rose-600 text-white',
+        warning: 'bg-amber-500 text-white',
+        info: 'bg-slate-800 text-white'
+      };
+      toast.className = `${colors[type] || colors.info} px-4 py-2.5 rounded-xl shadow-lg text-xs font-medium flex items-center space-x-2 transition-all transform translate-y-2 opacity-0 duration-200`;
+      toast.innerHTML = `<span>${message}</span>`;
+      container.appendChild(toast);
+      setTimeout(() => { toast.classList.remove('translate-y-2', 'opacity-0'); }, 10);
+      setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => toast.remove(), 200);
+      }, 4000);
+    }
+
+    // API Client with automatic Authorization & X-Organization headers
+    async function apiRequest(endpoint, method = 'GET', body = null) {
+      const headers = { 'Content-Type': 'application/json' };
+      if (authToken) headers['Authorization'] = `Bearer ${authToken}`;
+      if (currentOrgSlug) headers['X-Organization'] = currentOrgSlug;
+
+      const options = { method, headers };
+      if (body) options.body = JSON.stringify(body);
+
+      const response = await fetch(endpoint, options);
+      if (response.status === 401) {
+        logout();
+        throw new Error('Authentication expired. Please sign in again.');
+      }
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const errorMsg = data.detail || (typeof data === 'object' ? JSON.stringify(data) : 'Request failed');
+        throw new Error(errorMsg);
+      }
+      return data;
+    }
+
+    // Modal helpers
+    function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
+    function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+
+    function openAuthModal(mode) {
+      openModal('authModal');
+      if (mode === 'register') {
+        document.getElementById('authModalTitle').innerText = 'Create Account';
+        document.getElementById('loginForm').classList.add('hidden');
+        document.getElementById('registerForm').classList.remove('hidden');
+      } else {
+        document.getElementById('authModalTitle').innerText = 'Sign In';
+        document.getElementById('loginForm').classList.remove('hidden');
+        document.getElementById('registerForm').classList.add('hidden');
+      }
+    }
+
+    // Auth handlers
+    async function handleLogin(e) {
+      e.preventDefault();
+      const username = document.getElementById('loginUsername').value.trim();
+      const password = document.getElementById('loginPassword').value;
+      try {
+        const res = await apiRequest('/api/auth/token/', 'POST', { username, password });
+        authToken = res.access;
+        currentUsername = username;
+        localStorage.setItem('token', authToken);
+        localStorage.setItem('username', currentUsername);
+        closeModal('authModal');
+        showToast(`Welcome back, ${username}!`, 'success');
+        initApp();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    async function handleRegister(e) {
+      e.preventDefault();
+      const username = document.getElementById('regUsername').value.trim();
+      const email = document.getElementById('regEmail').value.trim();
+      const password = document.getElementById('regPassword').value;
+      try {
+        await apiRequest('/api/auth/register/', 'POST', { username, email, password });
+        showToast('Account registered! Signing you in...', 'success');
+        const tokenRes = await apiRequest('/api/auth/token/', 'POST', { username, password });
+        authToken = tokenRes.access;
+        currentUsername = username;
+        localStorage.setItem('token', authToken);
+        localStorage.setItem('username', currentUsername);
+        closeModal('authModal');
+        initApp();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    function logout() {
+      authToken = '';
+      currentUsername = '';
+      currentOrgSlug = '';
+      localStorage.removeItem('token');
+      localStorage.removeItem('username');
+      localStorage.removeItem('activeOrg');
+      document.getElementById('unauthHero').classList.remove('hidden');
+      document.getElementById('authenticatedApp').classList.add('hidden');
+      document.getElementById('unauthBtns').classList.remove('hidden');
+      document.getElementById('userProfileDropdown').classList.add('hidden');
+      document.getElementById('orgSelectorWrapper').classList.add('hidden');
+      document.getElementById('userRoleBadge').classList.add('hidden');
+      showToast('Signed out successfully.', 'info');
+    }
+
+    // Tab switcher
+    function switchTab(tabId) {
+      ['tasksTab', 'membersTab', 'subscriptionTab', 'auditTab'].forEach(t => {
+        document.getElementById(t).classList.add('hidden');
+        document.getElementById(`tabBtn-${t}`).className = 'py-3 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800';
+      });
+      document.getElementById(tabId).classList.remove('hidden');
+      document.getElementById(`tabBtn-${tabId}`).className = 'py-3 text-sm font-semibold border-b-2 border-brand-600 text-brand-600';
+
+      if (tabId === 'auditTab') loadAuditLogs();
+      if (tabId === 'membersTab') loadMembers();
+    }
+
+    // Organization Management
+    async function loadOrganizations() {
+      try {
+        const orgs = await apiRequest('/api/organizations/');
+        organizations = orgs.results || orgs || [];
+        const select = document.getElementById('activeOrgSelect');
+        select.innerHTML = '';
+
+        if (organizations.length === 0) {
+          openModal('createOrgModal');
+          return;
+        }
+
+        let matched = false;
+        organizations.forEach(o => {
+          const opt = document.createElement('option');
+          opt.value = o.slug;
+          opt.textContent = o.name;
+          if (o.slug === currentOrgSlug) {
+            opt.selected = true;
+            matched = true;
+            currentRole = o.role;
+          }
+          select.appendChild(opt);
+        });
+
+        if (!matched && organizations.length > 0) {
+          currentOrgSlug = organizations[0].slug;
+          currentRole = organizations[0].role;
+          localStorage.setItem('activeOrg', currentOrgSlug);
+          select.value = currentOrgSlug;
+        }
+
+        updateRoleDisplay();
+        loadAllOrgData();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    function switchOrganization(slug) {
+      currentOrgSlug = slug;
+      localStorage.setItem('activeOrg', slug);
+      const org = organizations.find(o => o.slug === slug);
+      if (org) currentRole = org.role;
+      updateRoleDisplay();
+      showToast(`Switched to organization: ${slug}`, 'info');
+      loadAllOrgData();
+    }
+
+    function updateRoleDisplay() {
+      document.getElementById('userRoleText').innerText = currentRole.toUpperCase();
+      // RBAC UI constraints
+      const isViewer = currentRole.toLowerCase() === 'viewer';
+      const createTaskBtn = document.getElementById('createTaskBtn');
+      const createProjectBtn = document.getElementById('createProjectBtn');
+      const inviteMemberBtn = document.getElementById('inviteMemberBtn');
+
+      if (createTaskBtn) createTaskBtn.style.display = isViewer ? 'none' : 'block';
+      if (createProjectBtn) createProjectBtn.style.display = isViewer ? 'none' : 'block';
+      if (inviteMemberBtn) inviteMemberBtn.style.display = (currentRole.toLowerCase() === 'admin' || currentRole.toLowerCase() === 'owner') ? 'block' : 'none';
+    }
+
+    async function handleCreateOrganization(e) {
+      e.preventDefault();
+      const name = document.getElementById('newOrgName').value.trim();
+      const submitBtn = document.getElementById('btnSubmitOrg');
+      submitBtn.disabled = true;
+      submitBtn.innerText = 'Provisioning DB...';
+
+      try {
+        const org = await apiRequest('/api/organizations/', 'POST', { name });
+        showToast(`Organization '${name}' provisioned successfully!`, 'success');
+        closeModal('createOrgModal');
+        document.getElementById('newOrgName').value = '';
+        currentOrgSlug = org.slug;
+        localStorage.setItem('activeOrg', currentOrgSlug);
+        await loadOrganizations();
+      } catch (err) {
+        showToast(err.message, 'error');
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.innerText = 'Provision Organization';
+      }
+    }
+
+    // Projects & Tasks
+    async function loadAllOrgData() {
+      if (!currentOrgSlug) return;
+      await Promise.all([loadStats(), loadProjects(), loadTasks(), loadMembers()]);
+    }
+
+    async function loadStats() {
+      try {
+        const stats = await apiRequest('/api/dashboard/stats/');
+        document.getElementById('statTotalProjects').innerText = stats.metrics.total_projects;
+        document.getElementById('statTotalTasks').innerText = stats.metrics.total_tasks;
+        document.getElementById('statCompletedTasks').innerText = stats.metrics.completed_tasks;
+
+        // Plan & Quota meter
+        const planCode = stats.organization.plan || 'free';
+        document.getElementById('planBadge').innerText = planCode.toUpperCase();
+        highlightActivePlan(planCode);
+
+        const projectLimit = stats.usage.projects ? stats.usage.projects.limit : null;
+        const projectUsed = stats.usage.projects ? stats.usage.projects.used : 0;
+        const quotaText = projectLimit !== null ? `${projectUsed} / ${projectLimit}` : `${projectUsed} (Unlimited)`;
+        document.getElementById('quotaText').innerText = quotaText;
+
+        const quotaPercent = projectLimit !== null ? Math.min(100, Math.round((projectUsed / projectLimit) * 100)) : 25;
+        const bar = document.getElementById('quotaBar');
+        bar.style.width = `${quotaPercent}%`;
+        if (quotaPercent >= 100) {
+          bar.className = 'bg-rose-500 h-2 rounded-full transition-all duration-500';
+          document.getElementById('upgradePrompt').classList.remove('hidden');
+        } else {
+          bar.className = 'bg-brand-600 h-2 rounded-full transition-all duration-500';
+          document.getElementById('upgradePrompt').classList.add('hidden');
+        }
+      } catch (err) {
+        console.warn('Stats load error:', err);
+      }
+    }
+
+    async function loadProjects() {
+      try {
+        const data = await apiRequest('/api/projects/');
+        currentProjects = data.results || data || [];
+        const filterSelect = document.getElementById('projectFilterSelect');
+        const modalSelect = document.getElementById('taskProjectSelect');
+
+        filterSelect.innerHTML = '<option value="">All Projects</option>';
+        modalSelect.innerHTML = '<option value="">Select Project</option>';
+
+        currentProjects.forEach(p => {
+          const opt1 = document.createElement('option');
+          opt1.value = p.id;
+          opt1.textContent = p.name;
+          filterSelect.appendChild(opt1);
+
+          const opt2 = document.createElement('option');
+          opt2.value = p.id;
+          opt2.textContent = p.name;
+          modalSelect.appendChild(opt2);
+        });
+      } catch (err) {
+        console.warn('Projects load error:', err);
+      }
+    }
+
+    async function handleCreateProject(e) {
+      e.preventDefault();
+      const name = document.getElementById('newProjectName').value.trim();
+      const description = document.getElementById('newProjectDesc').value.trim();
+
+      try {
+        await apiRequest('/api/projects/', 'POST', { name, description });
+        showToast(`Project '${name}' created!`, 'success');
+        closeModal('createProjectModal');
+        document.getElementById('newProjectName').value = '';
+        document.getElementById('newProjectDesc').value = '';
+        loadAllOrgData();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    async function loadTasks() {
+      try {
+        const data = await apiRequest('/api/tasks/');
+        currentTasks = data.results || data || [];
+        renderKanban(currentTasks);
+      } catch (err) {
+        console.warn('Tasks load error:', err);
+      }
+    }
+
+    function filterTasksByProject(projectId) {
+      if (!projectId) {
+        renderKanban(currentTasks);
+      } else {
+        const filtered = currentTasks.filter(t => String(t.project) === String(projectId));
+        renderKanban(filtered);
+      }
+    }
+
+    function renderKanban(tasks) {
+      const cols = { todo: [], in_progress: [], blocked: [], done: [] };
+      tasks.forEach(t => {
+        if (cols[t.status]) cols[t.status].push(t);
+        else cols.todo.push(t);
+      });
+
+      ['todo', 'in_progress', 'blocked', 'done'].forEach(col => {
+        document.getElementById(`colCount-${col}`).innerText = cols[col].length;
+        const container = document.getElementById(`kanban-${col}`);
+        container.innerHTML = '';
+
+        cols[col].forEach(task => {
+          const card = document.createElement('div');
+          card.className = 'bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs hover:shadow-sm transition space-y-2';
+
+          const priorityColors = {
+            low: 'bg-slate-100 text-slate-600',
+            medium: 'bg-indigo-50 text-brand-700',
+            high: 'bg-amber-50 text-amber-700',
+            urgent: 'bg-rose-50 text-rose-700'
+          };
+
+          const isViewer = currentRole.toLowerCase() === 'viewer';
+          card.innerHTML = `
+            <div class="flex items-start justify-between">
+              <span class="text-[11px] font-semibold text-brand-600 bg-brand-50 px-2 py-0.5 rounded">${task.project_name || 'Project #' + task.project}</span>
+              <span class="status-badge ${priorityColors[task.priority] || priorityColors.medium}">${task.priority}</span>
+            </div>
+            <h4 class="text-sm font-semibold text-slate-900">${escapeHtml(task.title)}</h4>
+            ${task.description ? `<p class="text-xs text-slate-500 line-clamp-2">${escapeHtml(task.description)}</p>` : ''}
+            <div class="pt-2 border-t border-slate-100 flex items-center justify-between text-xs text-slate-400">
+              <span class="flex items-center"><i class="fa-solid fa-user mr-1 text-[10px]"></i> ${task.assignee_id ? `User #${task.assignee_id}` : 'Unassigned'}</span>
+              ${!isViewer ? `
+                <select onchange="updateTaskStatus(${task.id}, this.value)" class="bg-slate-50 border border-slate-200 text-[11px] rounded px-1.5 py-0.5 text-slate-700 cursor-pointer">
+                  <option value="todo" ${task.status === 'todo' ? 'selected' : ''}>To Do</option>
+                  <option value="in_progress" ${task.status === 'in_progress' ? 'selected' : ''}>In Progress</option>
+                  <option value="blocked" ${task.status === 'blocked' ? 'selected' : ''}>Blocked</option>
+                  <option value="done" ${task.status === 'done' ? 'selected' : ''}>Done</option>
+                </select>
+              ` : `<span class="uppercase font-semibold text-[10px]">${task.status}</span>`}
+            </div>
+          `;
+          container.appendChild(card);
+        });
+      });
+    }
+
+    async function handleCreateTask(e) {
+      e.preventDefault();
+      const project = document.getElementById('taskProjectSelect').value;
+      const title = document.getElementById('taskTitle').value.trim();
+      const description = document.getElementById('taskDesc').value.trim();
+      const priority = document.getElementById('taskPriority').value;
+      const assignee_id = document.getElementById('taskAssignee').value || null;
+      const due_date = document.getElementById('taskDueDate').value || null;
+
+      try {
+        await apiRequest('/api/tasks/', 'POST', {
+          project, title, description, priority, assignee_id, due_date
+        });
+        showToast('Task added and Celery notification dispatched!', 'success');
+        closeModal('createTaskModal');
+        document.getElementById('taskTitle').value = '';
+        document.getElementById('taskDesc').value = '';
+        loadAllOrgData();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    async function updateTaskStatus(taskId, status) {
+      try {
+        await apiRequest(`/api/tasks/${taskId}/`, 'PATCH', { status });
+        showToast(`Task moved to ${status.replace('_', ' ')}`, 'success');
+        loadAllOrgData();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    // Team Members & Invitations
+    async function loadMembers() {
+      try {
+        const data = await apiRequest('/api/members/');
+        currentMembers = data.results || data || [];
+        const tbody = document.getElementById('membersTableBody');
+        tbody.innerHTML = '';
+
+        const assigneeSelect = document.getElementById('taskAssignee');
+        assigneeSelect.innerHTML = '<option value="">Unassigned</option>';
+
+        const canManage = currentRole.toLowerCase() === 'admin' || currentRole.toLowerCase() === 'owner';
+
+        currentMembers.forEach(m => {
+          const user = m.user || {};
+          const opt = document.createElement('option');
+          opt.value = user.id;
+          opt.textContent = `${user.username} (${user.email || 'No email'})`;
+          assigneeSelect.appendChild(opt);
+
+          const tr = document.createElement('tr');
+          tr.className = 'hover:bg-slate-50 transition';
+          tr.innerHTML = `
+            <td class="px-6 py-3 font-semibold text-slate-800">${escapeHtml(user.username)}</td>
+            <td class="px-6 py-3 text-slate-600">${escapeHtml(user.email || '—')}</td>
+            <td class="px-6 py-3">
+              ${canManage ? `
+                <select onchange="updateMemberRole(${m.id}, this.value)" class="text-xs bg-slate-50 border border-slate-200 rounded px-2 py-1 font-semibold uppercase">
+                  <option value="owner" ${m.role === 'owner' ? 'selected' : ''}>Owner</option>
+                  <option value="admin" ${m.role === 'admin' ? 'selected' : ''}>Admin</option>
+                  <option value="member" ${m.role === 'member' ? 'selected' : ''}>Member</option>
+                  <option value="viewer" ${m.role === 'viewer' ? 'selected' : ''}>Viewer</option>
+                </select>
+              ` : `<span class="text-xs font-bold uppercase px-2 py-0.5 rounded bg-slate-100 text-slate-700">${m.role}</span>`}
+            </td>
+            <td class="px-6 py-3 text-slate-400 text-xs">${new Date(m.created_at).toLocaleDateString()}</td>
+            <td class="px-6 py-3 text-right text-xs">
+              ${canManage && m.role !== 'owner' ? `<button onclick="removeMember(${m.id})" class="text-rose-600 hover:text-rose-800"><i class="fa-solid fa-trash"></i></button>` : '—'}
+            </td>
+          `;
+          tbody.appendChild(tr);
+        });
+
+        loadInvitations();
+      } catch (err) {
+        console.warn('Members load error:', err);
+      }
+    }
+
+    async function updateMemberRole(membershipId, role) {
+      try {
+        await apiRequest(`/api/members/${membershipId}/`, 'PATCH', { role });
+        showToast('Member role updated!', 'success');
+        loadMembers();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    async function loadInvitations() {
+      try {
+        const data = await apiRequest('/api/invitations/');
+        const invitations = data.results || data || [];
+        const container = document.getElementById('invitationsList');
+        container.innerHTML = '';
+
+        if (invitations.length === 0) {
+          container.innerHTML = '<p class="text-xs text-slate-400">No pending invitations.</p>';
+          return;
+        }
+
+        invitations.forEach(inv => {
+          const div = document.createElement('div');
+          div.className = 'flex items-center justify-between p-3 rounded-lg border border-slate-200 bg-slate-50 text-xs';
+          div.innerHTML = `
+            <div>
+              <span class="font-semibold text-slate-800">${escapeHtml(inv.email)}</span>
+              <span class="ml-2 uppercase text-[10px] font-bold px-2 py-0.5 rounded bg-brand-50 text-brand-700">${inv.role}</span>
+              <span class="ml-2 text-slate-400">Status: ${inv.status}</span>
+            </div>
+            ${inv.status === 'pending' ? `
+              <button onclick="revokeInvitation(${inv.id})" class="text-xs text-rose-600 hover:text-rose-800 font-semibold">Revoke</button>
+            ` : ''}
+          `;
+          container.appendChild(div);
+        });
+      } catch (err) {
+        console.warn('Invitations load error:', err);
+      }
+    }
+
+    async function handleInviteMember(e) {
+      e.preventDefault();
+      const email = document.getElementById('inviteEmail').value.trim();
+      const role = document.getElementById('inviteRole').value;
+
+      try {
+        const res = await apiRequest('/api/invitations/', 'POST', { email, role });
+        showToast(`Invitation sent to ${email}! Token: ${res.token || 'Dispatched'}`, 'success');
+        closeModal('inviteMemberModal');
+        document.getElementById('inviteEmail').value = '';
+        loadInvitations();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    async function revokeInvitation(invId) {
+      try {
+        await apiRequest(`/api/invitations/${invId}/revoke/`, 'POST');
+        showToast('Invitation revoked.', 'info');
+        loadInvitations();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    // Subscription & Plan Upgrades
+    function highlightActivePlan(currentPlanCode) {
+      ['free', 'pro', 'business'].forEach(code => {
+        const card = document.getElementById(`planCard-${code}`);
+        const btn = document.getElementById(`planBtn-${code}`);
+        if (!card || !btn) return;
+
+        if (code === currentPlanCode) {
+          card.classList.add('ring-2', 'ring-brand-600');
+          btn.innerText = 'Current Active Plan';
+          btn.disabled = true;
+          btn.className = 'mt-6 w-full text-xs font-bold py-2.5 rounded-lg bg-slate-200 text-slate-500 cursor-not-allowed';
+        } else {
+          card.classList.remove('ring-2', 'ring-brand-600');
+          btn.disabled = false;
+          btn.innerText = code === 'pro' ? 'Upgrade to Pro' : `Switch to ${code.charAt(0).toUpperCase() + code.slice(1)}`;
+          btn.className = code === 'pro'
+            ? 'mt-6 w-full text-xs font-bold py-2.5 rounded-lg bg-brand-600 text-white hover:bg-brand-700 shadow-sm'
+            : 'mt-6 w-full text-xs font-bold py-2.5 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50';
+        }
+      });
+    }
+
+    async function changePlan(planCode) {
+      try {
+        await apiRequest('/api/subscription/change-plan/', 'POST', { plan_code: planCode });
+        showToast(`Successfully switched to ${planCode.toUpperCase()} Plan!`, 'success');
+        loadStats();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    // Audit Logs
+    async function loadAuditLogs() {
+      try {
+        const data = await apiRequest('/api/audit-logs/');
+        const logs = data.results || data || [];
+        const tbody = document.getElementById('auditTableBody');
+        tbody.innerHTML = '';
+
+        if (logs.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="5" class="px-6 py-4 text-center text-slate-400">No audit records found.</td></tr>';
+          return;
+        }
+
+        logs.forEach(log => {
+          const tr = document.createElement('tr');
+          tr.className = 'hover:bg-slate-50 text-xs';
+          tr.innerHTML = `
+            <td class="px-6 py-3 text-slate-400">${new Date(log.created_at).toLocaleString()}</td>
+            <td class="px-6 py-3 font-semibold text-slate-800">${escapeHtml(log.action)}</td>
+            <td class="px-6 py-3 text-slate-600">${escapeHtml(log.actor_username || 'System')}</td>
+            <td class="px-6 py-3"><span class="bg-slate-100 px-2 py-0.5 rounded">${log.resource_type} #${log.resource_id}</span></td>
+            <td class="px-6 py-3 text-slate-500 font-mono text-[11px]">${JSON.stringify(log.metadata || {})}</td>
+          `;
+          tbody.appendChild(tr);
+        });
+      } catch (err) {
+        console.warn('Audit logs load error:', err);
+      }
+    }
+
+    // Utility: HTML escape
+    function escapeHtml(str) {
+      if (!str) return '';
+      return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    // Initialization
+    function initApp() {
+      if (authToken) {
+        document.getElementById('unauthHero').classList.add('hidden');
+        document.getElementById('authenticatedApp').classList.remove('hidden');
+        document.getElementById('unauthBtns').classList.add('hidden');
+        document.getElementById('userProfileDropdown').classList.remove('hidden');
+        document.getElementById('orgSelectorWrapper').classList.remove('hidden');
+        document.getElementById('userRoleBadge').classList.remove('hidden');
+        document.getElementById('navUsername').innerText = currentUsername;
+
+        loadOrganizations();
+      } else {
+        document.getElementById('unauthHero').classList.remove('hidden');
+        document.getElementById('authenticatedApp').classList.add('hidden');
+        document.getElementById('unauthBtns').classList.remove('hidden');
+        document.getElementById('userProfileDropdown').classList.add('hidden');
+        document.getElementById('orgSelectorWrapper').classList.add('hidden');
+        document.getElementById('userRoleBadge').classList.add('hidden');
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', initApp);
+  </script>
+</body>
+</html>

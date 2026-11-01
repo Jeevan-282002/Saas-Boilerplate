@@ -23,6 +23,7 @@ import hashlib
 import os
 
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
+os.environ.setdefault("DJANGO_ENV", "development")
 os.environ.setdefault("DJANGO_SECRET_KEY", "local-test-secret-not-production")
 os.environ.setdefault("DJANGO_DEBUG", "true")
 os.environ.setdefault("DATABASE_URL", "postgresql://app:app@localhost:5432/app")
@@ -63,6 +64,17 @@ class E2EWorkflowRunner:
         print("\n=======================================================")
         print("  STARTING COMPLETE END-TO-END SAAS WORKFLOW TEST")
         print("=======================================================\n")
+
+        for slug in ["e2e-tech-corp", "competitor-global"]:
+            t = Tenant.objects.using("default").filter(slug=slug).first()
+            if t:
+                from apps.subscriptions.models import Subscription
+                from apps.tenants.models import AuditLog
+                AuditLog.objects.using("default").filter(tenant=t).delete()
+                Invitation.objects.using("default").filter(tenant=t).delete()
+                Subscription.objects.using("default").filter(tenant=t).delete()
+                Membership.objects.using("default").filter(tenant=t).delete()
+                t.delete()
 
         self.test_1_authentication()
         self.test_2_multi_tenancy()

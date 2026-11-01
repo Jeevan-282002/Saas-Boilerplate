@@ -209,6 +209,19 @@ class RbacInvitationsAuditTests(TestCase):
         )
         self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
 
+    def test_member_cannot_escalate_own_role(self):
+        member_client = self._client(self.member)
+        member_membership = Membership.objects.get(tenant=self.tenant_a, user=self.member)
+
+        response = member_client.patch(
+            f"/api/members/{member_membership.pk}/",
+            {"role": Membership.Role.ADMIN},
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        member_membership.refresh_from_db()
+        self.assertEqual(member_membership.role, Membership.Role.MEMBER)
+
     def test_owner_can_promote_and_transfer_owner_role(self):
         owner_client = self._client(self.owner)
         admin_membership = Membership.objects.get(tenant=self.tenant_a, user=self.admin)

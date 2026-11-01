@@ -56,6 +56,12 @@ class Membership(models.Model):
                 name="unique_user_organization_membership",
             ),
         ]
+        indexes = [
+            models.Index(
+                fields=["tenant", "created_at"],
+                name="membership_tenant_created_idx",
+            )
+        ]
 
     def save(self, *args, **kwargs):
         using = kwargs.get("using") or router.db_for_write(type(self), instance=self)

@@ -13,7 +13,7 @@ from django.views.decorators.http import require_GET
 from rest_framework import status
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.generics import ListAPIView, ListCreateAPIView
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
@@ -33,9 +33,31 @@ from apps.tenants.serializers import (
     MembershipSerializer,
     OrganizationCreateSerializer,
     OrganizationMembershipSerializer,
+    UserRegisterSerializer,
 )
 
 logger = logging.getLogger(__name__)
+
+
+class RegisterView(APIView):
+    permission_classes = [AllowAny]
+    serializer_class = UserRegisterSerializer
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "token_obtain"
+
+    def post(self, request):
+        serializer = UserRegisterSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = serializer.save()
+        return Response(
+            {
+                "id": user.pk,
+                "username": user.username,
+                "email": user.email,
+                "detail": "User registered successfully.",
+            },
+            status=status.HTTP_201_CREATED,
+        )
 
 
 class ThrottledTokenObtainPairView(TokenObtainPairView):

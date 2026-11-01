@@ -1,10 +1,13 @@
+from datetime import timedelta
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.contrib.contenttypes.models import ContentType
 from django.core.cache import cache
+from django.db import connection
 from django.test import TestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import RefreshToken
@@ -57,6 +60,26 @@ class ProjectApiTests(TestCase):
         self.assertEqual(response.data["owner"], self.user.pk)
         self.assertEqual(Project.objects.get().name, "Example")
         self.assertEqual(self.client.get("/api/projects/").status_code, 200)
+
+    def test_project_list_loads_organization_membership_once(self):
+        Membership.objects.create(
+            user=self.user,
+            tenant=self.tenant,
+            role=Membership.Role.OWNER,
+        )
+        Project.objects.create(name="Organization project", owner=self.user.pk)
+        self.client.force_authenticate(self.user)
+
+        with CaptureQueriesContext(connection) as queries:
+            response = self.client.get("/api/projects/")
+
+        membership_queries = [
+            query
+            for query in queries
+            if "tenants_membership" in query["sql"].lower()
+        ]
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(membership_queries), 1)
 
     def test_project_creation_locks_subscription_during_entitlement_check(self):
         self.client.force_authenticate(self.user)
@@ -205,6 +228,15 @@ class ProjectApiTests(TestCase):
         )
 
         self.assertEqual(reused_refresh_response.status_code, 401)
+
+    def test_expired_jwt_access_token_is_rejected(self):
+        access_token = RefreshToken.for_user(self.user).access_token
+        access_token.set_exp(lifetime=timedelta(seconds=-1))
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {access_token}")
+
+        response = self.client.get("/api/projects/")
+
+        self.assertEqual(response.status_code, 401)
 
     def test_invalid_credentials_do_not_issue_jwt_tokens(self):
         response = self.client.post(

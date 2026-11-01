@@ -88,6 +88,10 @@ class Subscription(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["current_period_end"], name="subs_period_end_idx"),
+            models.Index(fields=["status", "trial_ends_at"], name="subs_status_trial_idx"),
+        ]
 
     def __str__(self):
         return f"{self.tenant.slug}: {self.plan.code} ({self.status})"

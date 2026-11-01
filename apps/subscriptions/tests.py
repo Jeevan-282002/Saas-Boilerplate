@@ -3,8 +3,9 @@ from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
-from django.db import OperationalError
+from django.db import OperationalError, connection
 from django.test import TestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.test import APIClient
@@ -141,7 +142,13 @@ class SubscriptionApiTests(TestCase):
         self.free_plan.save(update_fields=["usage_limits"])
         response = self.client.post(
             "/api/projects/",
-            {"name": "Over quota", "description": ""},
+            {
+                "name": "Over quota",
+                "description": "",
+                "tenant_id": self.other_tenant.pk,
+                "plan_id": self.free_plan.pk,
+                "usage_limits": {"projects": 10000},
+            },
             format="json",
         )
 
@@ -281,13 +288,20 @@ class SubscriptionLifecycleTests(TestCase):
         self.subscription.refresh_from_db()
         self.assertEqual(self.subscription.status, Subscription.Status.CANCELED)
         self.assertIsNotNone(self.subscription.ended_at)
+        self.assertIsNotNone(self.subscription.canceled_at)
 
     def test_non_canceled_subscription_expires_at_period_end(self):
-        count = expire_due_subscriptions(now=timezone.now() + timedelta(days=2))
+        with CaptureQueriesContext(connection) as queries:
+            count = expire_due_subscriptions(now=timezone.now() + timedelta(days=2))
 
         self.assertEqual(count, 1)
+        self.assertEqual(
+            sum(query["sql"].lstrip().upper().startswith("UPDATE") for query in queries),
+            1,
+        )
         self.subscription.refresh_from_db()
         self.assertEqual(self.subscription.status, Subscription.Status.EXPIRED)
+        self.assertIsNone(self.subscription.canceled_at)
 
     def test_expired_trial_is_expired_without_period_end(self):
         self.subscription.status = Subscription.Status.TRIALING

@@ -133,6 +133,26 @@ class PostgreSQLTenantIsolationTests(TransactionTestCase):
         self.assertTrue(Project.objects.using("tenant_a").filter(name="Created in A").exists())
         self.assertFalse(Project.objects.using("tenant_b").filter(name="Created in A").exists())
 
+    def test_project_request_cannot_override_tenant_with_injected_ids(self):
+        response = self.client_for("tenant-a.test").post(
+            "/api/projects/",
+            {
+                "name": "Forged tenant project",
+                "description": "",
+                "tenant_id": self.tenant_b.pk,
+                "organization_id": self.tenant_b.pk,
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertTrue(
+            Project.objects.using("tenant_a").filter(name="Forged tenant project").exists()
+        )
+        self.assertFalse(
+            Project.objects.using("tenant_b").filter(name="Forged tenant project").exists()
+        )
+
     def test_concurrent_project_creation_cannot_exceed_plan_limit(self):
         self.project_a.delete(using="tenant_a")
         plan, _ = Plan.objects.using("default").get_or_create(

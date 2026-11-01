@@ -1,5 +1,6 @@
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Case, F, Q, Value, When
+from django.db.models.fields import CharField, DateTimeField
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied
 
@@ -115,11 +116,9 @@ def cancel_subscription(subscription, *, immediately=False):
 
 def expire_due_subscriptions(*, now=None):
     now = now or timezone.now()
-    expired_count = 0
     with transaction.atomic(using="default"):
-        due = (
+        return (
             Subscription.objects.using("default")
-            .select_for_update()
             .filter(
                 Q(current_period_end__lte=now)
                 | Q(
@@ -133,22 +132,24 @@ def expire_due_subscriptions(*, now=None):
                     Subscription.Status.EXPIRED,
                 ]
             )
+            .update(
+                status=Case(
+                    When(
+                        cancel_at_period_end=True,
+                        then=Value(Subscription.Status.CANCELED),
+                    ),
+                    default=Value(Subscription.Status.EXPIRED),
+                    output_field=CharField(),
+                ),
+                canceled_at=Case(
+                    When(cancel_at_period_end=True, then=Value(now)),
+                    default=F("canceled_at"),
+                    output_field=DateTimeField(null=True),
+                ),
+                ended_at=now,
+                updated_at=now,
+            )
         )
-        for subscription in due:
-            subscription.status = (
-                Subscription.Status.CANCELED
-                if subscription.cancel_at_period_end
-                else Subscription.Status.EXPIRED
-            )
-            subscription.ended_at = now
-            if subscription.status == Subscription.Status.CANCELED:
-                subscription.canceled_at = now
-            subscription.save(
-                using="default",
-                update_fields=["status", "canceled_at", "ended_at", "updated_at"],
-            )
-            expired_count += 1
-    return expired_count
 
 
 def apply_verified_provider_event(subscription, event):
