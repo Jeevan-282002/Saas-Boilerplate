@@ -1,182 +1,216 @@
 # Django SaaS Foundation
 
-A production-hardened, commercial-grade Django REST Framework boilerplate for organization-based multi-tenant SaaS applications. Built on Python 3.13, Django 5.2, PostgreSQL 17, and Redis 7.
+### Build Your SaaS. Not Your Infrastructure.
+
+[![Python](https://img.shields.io/badge/Python-3.13+-3776AB?style=flat&logo=python&logoColor=white)](https://www.python.org/)
+[![Django](https://img.shields.io/badge/Django-5.2+-092E20?style=flat&logo=django&logoColor=white)](https://www.djangoproject.com/)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17+-4169E1?style=flat&logo=postgresql&logoColor=white)](https://www.postgresql.org/)
+[![Redis](https://img.shields.io/badge/Redis-7+-DC382D?style=flat&logo=redis&logoColor=white)](https://redis.io/)
+[![Celery](https://img.shields.io/badge/Celery-5.4+-37814A?style=flat&logo=celery&logoColor=white)](https://docs.celeryq.dev/)
+[![Docker](https://img.shields.io/badge/Docker-Compose_v2-2496ED?style=flat&logo=docker&logoColor=white)](https://www.docker.com/)
+[![Tests](https://img.shields.io/badge/Tests-152_Passed-success?style=flat)](TEST_REPORT.md)
+
+A production-ready, product-independent Django SaaS Foundation designed to accelerate multi-tenant B2B application development. It provides essential infrastructure—including database-per-tenant isolation, 4-tier RBAC, subscription quotas, and audit logging—so developers can focus on building customer-facing products.
 
 ---
+
+## What Is This Foundation?
+
+Django SaaS Foundation is a reusable architecture for building multi-tenant SaaS applications.
+
+Unlike basic Django boilerplates, it provides database-per-tenant isolation, organization management, authentication, access control, subscription management, quota enforcement, audit logging, and reliable background processing out of the box.
+
+## Problems It Solves
+
+| SaaS Development Challenge           | Foundation Solution                                           |
+| ------------------------------------ | ------------------------------------------------------------- |
+| Building authentication from scratch | Stateless SimpleJWT with token rotation and logout revocation |
+| Organization and team onboarding     | Multi-tenant provisioning and secure invitations              |
+| Customer data isolation              | PostgreSQL database-per-tenant architecture                   |
+| Access control and permissions       | Four-tier RBAC: Owner, Admin, Member, Viewer                  |
+| Subscription management              | Free, Pro, and Business plans                                 |
+| Resource limit enforcement           | Extensible `QuotaRegistry`                                    |
+| Activity and compliance tracking     | Centralized audit logging                                     |
+| Reliable background processing       | Transactional Outbox with tenant-aware Celery tasks           |
 
 ## Key Features
 
-- **Separate-Database Multi-Tenancy:** Physical PostgreSQL database per organization with zero cross-tenant data leakage.
-- **Dynamic Host & Header Routing:** Resolves tenant context via Subdomain (`acme.domain.com`) or `X-Organization` header with thread-local `ContextVar` isolation.
-- **Stateless JWT Authentication:** SimpleJWT with 15-minute access tokens, refresh rotation, and token logout revocation (`POST /api/auth/logout/`).
-- **Granular 4-Tier RBAC:** Owner, Admin, Member, and Viewer roles with server-side permission enforcement and Last Owner protection.
-- **Cryptographic Invitations:** Single-use SHA-256 hashed invitation tokens with 7-day expiration and invitee email matching.
-- **Universal Decoupled Quota Engine:** Extensible registry (`QuotaRegistry`) enforcing atomic resource limits across any consumer app.
-- **Transactional Outbox Pattern:** Atomic event persistence within database transactions and row-locked Celery batch dispatching.
-- **Audit Logging System:** Centralized audit logs capturing actor, IP, timestamp, tenant, and sanitizing sensitive credentials.
-- **Consumer App #1 (TaskFlow):** Complete Kanban project and task management application with a responsive web dashboard (`templates/dashboard.html`).
-- **Consumer App #2 (CRM Contacts):** Plug-and-play contacts and notes app demonstrating zero-core-modification extensibility.
-- **Enterprise Security Headers:** Built-in Content-Security-Policy (CSP), Permissions-Policy, HSTS, X-Frame-Options DENY, and X-Request-ID tracing.
+* **Multi-Tenancy:** Physical database isolation with subdomain and `X-Organization` header routing.
+* **JWT Authentication:** Access tokens, refresh rotation, and token revocation.
+* **Organization & RBAC:** Organization management, secure invitations, and four-tier permissions.
+* **Subscription Management:** Subscription plans, usage tracking, and configurable quotas.
+* **Quota Engine:** Pluggable `QuotaRegistry` for consumer applications.
+* **Audit Logging:** Activity tracking with sensitive credential sanitization.
+* **Background Processing:** Transactional Outbox and tenant-aware Celery tasks.
+* **Extensible Architecture:** Optional TaskFlow and CRM Contacts reference applications.
+* **Security:** CSP, HSTS, Permissions-Policy, X-Frame-Options, and request correlation IDs.
 
----
+## Architecture
 
-## Architectural Documentation
+```mermaid
+flowchart LR
+    Client["Client / API Consumer"] --> Router["Tenant Middleware & Router"]
 
-Full engineering and deployment documentation is available in the `docs/` directory:
+    Router --> CentralDB[("Central Database<br/>Users, Organizations, Plans, Audit")]
+    Router --> TenantDBs[("Isolated Tenant Databases<br/>Customer A, Customer B")]
+    Router --> Celery["Celery Workers & Beat"]
+    Celery --> Redis[("Redis Broker / Cache")]
+```
 
-- [Security Audit & Vulnerability Assessment](docs/SECURITY_AUDIT.md)
-- [Production Readiness & Deployment Audit](docs/PRODUCTION_READINESS.md)
-- [PostgreSQL Backup & Disaster Recovery Runbook](docs/BACKUP_RESTORE.md)
-- [Fresh Developer Onboarding & Validation Guide](docs/DEVELOPER_VALIDATION.md)
-- [Performance, Scalability & Concurrency Benchmark](docs/PERFORMANCE_REPORT.md)
-- [Commercial Release Checklist & Product Launch Package](docs/COMMERCIAL_RELEASE_CHECKLIST.md)
-- [Architecture & Isolation Design](docs/architecture.md)
-- [Capability & Maturity Matrix](docs/foundation-capability-matrix.md)
+**Foundation Core:** `apps.common`, `apps.tenants`, and `apps.subscriptions` provide reusable SaaS infrastructure.
 
----
+**Consumer Applications:** `apps.projects` (TaskFlow) and `apps.contacts` (CRM) are optional reference applications. They can be disabled using `DJANGO_ENABLE_DEMO_APPS=false` without modifying the Foundation core.
 
-## Stack & Prerequisites
+## Technology Stack
 
-- **Python:** 3.13+
-- **Database:** PostgreSQL 17+ (or SQLite for local unit test runs)
-- **Cache & Broker:** Redis 7+
-- **Containers:** Docker Desktop / Docker Engine with Docker Compose v2
+| Layer             | Technology            | Version |
+| ----------------- | --------------------- | ------- |
+| Runtime           | Python                | 3.13+   |
+| Framework         | Django                | 5.2+    |
+| API               | Django REST Framework | 3.15+   |
+| Authentication    | SimpleJWT             | 5.3+    |
+| Database          | PostgreSQL            | 17+     |
+| Cache & Broker    | Redis                 | 7+      |
+| Background Tasks  | Celery                | 5.4+    |
+| API Documentation | drf-spectacular       | 0.28+   |
+| Containers        | Docker Compose        | v2      |
 
----
+## Quick Start
 
-## Quick Start (Fresh Developer Setup)
+### 1. Clone the Repository
 
-### 1. Clone & Setup Virtual Environment
 ```bash
-git clone <repo-url> django-saas-boilerplate
-cd django-saas-boilerplate
+git clone https://github.com/Jeevan-282002/Saas-Boilerplate.git django-saas-foundation
+cd django-saas-foundation
+```
 
-# Create and activate virtual environment
+### 2. Create Virtual Environment
+
+**Linux / macOS:**
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+```
+
+**Windows PowerShell:**
+
+```powershell
 python -m venv .venv
-source .venv/bin/activate       # On Linux/macOS
-.venv\Scripts\Activate.ps1       # On Windows PowerShell
+.venv\Scripts\Activate.ps1
+```
 
-# Install dependencies
+### 3. Install Dependencies
+
+```bash
 pip install --upgrade pip
 pip install -e ".[dev]"
 ```
 
-### 2. Configure Environment
+### 4. Configure Environment
+
+**Linux / macOS:**
+
 ```bash
-cp .env.example .env             # Linux/macOS
-Copy-Item .env.example .env     # Windows PowerShell
+cp .env.example .env
 ```
-Generate and set a secure 50+ character secret key in `.env`:
+
+**Windows PowerShell:**
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Generate a secure secret key:
+
 ```bash
 python -c "import secrets; print(secrets.token_urlsafe(60))"
 ```
 
-### 3. Run Migrations & Start Server
-```bash
-# Apply central database migrations
-python manage.py migrate --database default
+Add the generated value to `DJANGO_SECRET_KEY` in `.env` and configure the required database and Redis settings.
 
-# Start development server
+### 5. Run Migrations and Start Server
+
+```bash
+python manage.py migrate --database default
 python manage.py runserver 0.0.0.0:8000
 ```
-Open <http://localhost:8000> in your browser to view the SaaS Dashboard.
 
----
+* Dashboard: http://localhost:8000/
+* Swagger UI: http://localhost:8000/api/docs/
 
-## Running with Docker Compose
-
-The Compose stack starts PostgreSQL 17, Redis 7, Django Gunicorn API, Celery worker, and Celery Beat:
+### Docker Compose
 
 ```bash
-# Build and start services
-docker compose up -d
-
-# View logs
-docker compose logs -f
-
-# Check status
+docker compose up -d --build
 docker compose ps
+docker compose logs -f
 ```
 
----
+## Demo Videos
 
-## Testing & Verification Commands
+1. **SaaS Foundation Architecture & Overview** — *(Coming soon)*
+2. **TaskFlow SaaS Application Demo** — *(Coming soon)*
+3. **Foundation Installation & Setup Tutorial** — *(Coming soon)*
 
-```bash
-# Fast full unit test suite (SQLite, 146 tests in ~30s)
-python -m pytest -q
+## Build Your Own SaaS Application
 
-# Security regression test suite
-python -m pytest apps/tenants/test_security_audit_regressions.py -v
+Use the Foundation to create your own consumer application.
 
-# Live PostgreSQL 17 tenant isolation and provisioning suite
-python -m pytest apps/projects/test_postgres_tenant_isolation.py apps/tenants/test_provisioning.py -v
+1. Disable optional demo applications using `DJANGO_ENABLE_DEMO_APPS=false`.
+2. Create a new application, for example `apps/invoices/`.
+3. Define tenant-specific models using tenant-safe identifiers.
+4. Register the application with the tenant database configuration.
+5. Register resource quotas using `QuotaRegistry`.
+6. Implement your APIs and business logic.
+7. Generate migrations and run `migrate_tenants`.
+8. Test tenant isolation and application functionality.
 
-# Backup and restore disaster recovery validation
-python scripts/test_backup_restore.py
+Example quota registration:
 
-# Multi-tenant concurrency & performance benchmark
-python scripts/benchmark_concurrency_and_routing.py
+```python
+from apps.subscriptions.quota import quota_registry
 
-# Complete end-to-end SaaS workflow test
-python scripts/test_complete_e2e_workflow.py
-
-# Real-world TaskFlow and CRM application test
-python scripts/test_sample_saas_app.py
-
-# Production deployment check
-python manage.py check --deploy
-
-# Code formatting and lint check
-python -m ruff check apps config
+quota_registry.register(
+    "invoices",
+    lambda subscription, db: Invoice.objects.using(db).count()
+)
 ```
 
----
+See the [TaskFlow Replacement Guide](docs/how_to_delete_or_replace_taskflow.md) for more details.
 
-## API Endpoints Reference
+## Automated Testing
 
-| HTTP Method | Route | Description |
-| :--- | :--- | :--- |
-| `GET` | `/` or `/dashboard/` | Interactive SaaS web application dashboard |
-| `GET` | `/api/health/` | Active PostgreSQL health check probe |
-| `GET` | `/api/docs/` | Interactive Swagger UI documentation |
-| `GET` | `/api/redoc/` | Interactive ReDoc API reference |
-| `POST` | `/api/auth/register/` | Self-serve user registration |
-| `POST` | `/api/auth/token/` | Obtain JWT access and refresh token pair |
-| `POST` | `/api/auth/token/refresh/` | Refresh expired access token |
-| `POST` | `/api/auth/logout/` | Blacklist refresh token upon user sign-out |
-| `GET, POST` | `/api/organizations/` | List or create organizations and provision tenant DBs |
-| `GET` | `/api/members/` | List organization members |
-| `GET, PATCH, DELETE` | `/api/members/{id}/` | Update member role or remove member (RBAC protected) |
-| `GET, POST` | `/api/invitations/` | List or issue cryptographic team invitations |
-| `POST` | `/api/invitations/{id}/revoke/` | Revoke a pending invitation |
-| `POST` | `/api/invitations/accept/` | Accept team invitation via token |
-| `GET, POST` | `/api/projects/` | List or create tenant-scoped projects (quota enforced) |
-| `GET, PUT, PATCH, DELETE` | `/api/projects/{id}/` | Retrieve, update, or delete project |
-| `GET, POST` | `/api/tasks/` | List or create Kanban tasks in project |
-| `GET, PATCH, DELETE` | `/api/tasks/{id}/` | Retrieve, update status, or delete task |
-| `GET, POST` | `/api/contacts/` | List or create CRM contacts (quota enforced) |
-| `GET, PATCH, DELETE` | `/api/contacts/{id}/` | Retrieve, update, or delete CRM contact |
-| `GET` | `/api/plans/` | List available subscription plans and limits |
-| `GET` | `/api/subscription/` | Current organization subscription status |
-| `GET` | `/api/subscription/usage/` | Real-time resource usage vs quota limits |
-| `POST` | `/api/subscription/change-plan/` | Upgrade or downgrade subscription plan |
-| `POST` | `/api/subscription/cancel/` | Cancel subscription |
-| `GET` | `/api/audit-logs/` | Query organization audit events (Owner/Admin only) |
+| Verification                      |                        Result |
+| --------------------------------- | ----------------------------: |
+| Configuration A — Full Suite      |         152 passed, 2 skipped |
+| Configuration B — Foundation Only |        105 passed, 11 skipped |
+| Fresh Database Migrations         | 20 core tables, 0 demo tables |
+| Foundation Isolation Checks       |                    9/9 passed |
+| Database Router Checks            |                    3/3 passed |
+| Ruff Code Quality                 |             All checks passed |
 
----
+*Note: Configuration A skips two tests requiring PostgreSQL `CREATEDB` privileges. Configuration B skips demo endpoint tests because demo applications are disabled.*
 
-## Adding New Applications (Extensibility)
+## Documentation
 
-To plug in a new business module (e.g. `apps.invoices`):
-1. Create `apps/invoices/models.py`. Reference `owner_id = models.BigIntegerField(db_index=True)` rather than direct cross-database foreign keys.
-2. In `config/settings.py`, append `"apps.invoices"` to `INSTALLED_APPS` and `TENANT_DATABASE_APPS`.
-3. In `apps/invoices/apps.py`, hook usage counters into `quota_registry.register(...)`.
-4. Run `python manage.py makemigrations invoices` and `python manage.py migrate_tenants`.
-Django automatically routes all queries for the new module to the active tenant's isolated database.
+| Document                                                                | Description                       |
+| ----------------------------------------------------------------------- | --------------------------------- |
+| [Architecture & Isolation](docs/architecture.md)                        | Multi-tenant architecture         |
+| [Multi-Tenancy Guide](docs/multi-tenancy.md)                            | Tenant routing and provisioning   |
+| [Subscriptions & Quotas](docs/subscriptions-quotas.md)                  | Quota and subscription management |
+| [TaskFlow Replacement Guide](docs/how_to_delete_or_replace_taskflow.md) | Consumer application decoupling   |
+| [Developer Guide](docs/developer-guide.md)                              | Setup and development workflow    |
+| [Security Audit](docs/SECURITY_AUDIT.md)                                | Security assessment               |
+| [Production Readiness](docs/PRODUCTION_READINESS.md)                    | Deployment considerations         |
+| [Commercial Release Checklist](docs/COMMERCIAL_RELEASE_CHECKLIST.md)    | Licensing and commercial terms    |
 
----
+## License & Contact
 
-## Commercial License & Support
+**License:** Commercial Source-Available License. Refer to the [Commercial Release Checklist](docs/COMMERCIAL_RELEASE_CHECKLIST.md) for licensing terms.
 
-Commercial Source-Available License. See `docs/COMMERCIAL_RELEASE_CHECKLIST.md` for licensing tiers, deployment policies, and commercial support details.
+**Project Owner:** [Jeevan-282002](https://github.com/Jeevan-282002)
+
+**Repository:** [Django SaaS Foundation](https://github.com/Jeevan-282002/Saas-Boilerplate)
+
+For technical questions, collaboration, or SaaS development enquiries, please use the [GitHub Issues](https://github.com/Jeevan-282002/Saas-Boilerplate/issues) section.
