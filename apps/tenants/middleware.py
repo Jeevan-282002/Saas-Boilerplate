@@ -24,6 +24,7 @@ class TenantMiddleware:
             or request.path.startswith("/api/redoc/")
             or request.path == "/api/schema/"
             or request.path == "/api/health/"
+            or request.path.startswith("/api/subscriptions/webhooks/")
         )
         tenant = None
         if central_path:
@@ -51,9 +52,11 @@ class TenantMiddleware:
                 ):
                     raise RuntimeError(f"Tenant database alias {alias!r} is not configured")
                 register_tenant_database(alias)
-            elif settings.ALLOW_DEFAULT_TENANT or request.headers.get("X-Organization"):
+            elif settings.ALLOW_DEFAULT_TENANT:
                 alias = settings.DEFAULT_TENANT_ALIAS
             else:
+                if request.headers.get("X-Organization"):
+                    raise Http404("No active tenant found matching the provided organization")
                 raise Http404("No active tenant is configured for this host")
 
         if alias not in connections.databases:

@@ -124,3 +124,35 @@ class ChangePlanView(APIView):
             )
 
         return Response(SubscriptionSerializer(subscription).data, status=status.HTTP_200_OK)
+
+
+class WebhookView(APIView):
+    authentication_classes = []
+    permission_classes = []
+
+    @extend_schema(
+        responses={200: dict},
+        description="Subscription webhook receiver with idempotent deduplication.",
+    )
+    def post(self, request, provider):
+        signature = request.headers.get("X-Signature", request.headers.get("Stripe-Signature", ""))
+        payload = request.body
+
+        try:
+            from apps.subscriptions.providers import process_webhook_idempotently
+
+            processed, msg = process_webhook_idempotently(
+                provider_name=provider,
+                payload=payload,
+                signature=signature,
+            )
+            return Response({"status": "success", "detail": msg}, status=status.HTTP_200_OK)
+        except PermissionDenied as exc:
+            return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        except ValueError as exc:
+            return Response({"error": str(exc)}, status=status.HTTP_404_NOT_FOUND)
+        except Exception:
+            return Response(
+                {"error": "Internal webhook processing error"},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )

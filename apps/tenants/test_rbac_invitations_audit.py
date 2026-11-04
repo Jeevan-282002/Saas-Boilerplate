@@ -2,6 +2,7 @@ import hashlib
 import json
 from datetime import timedelta
 
+from django.apps import apps
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.test import TestCase, override_settings
@@ -9,7 +10,6 @@ from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APIClient
 
-from apps.projects.models import Project
 from apps.subscriptions.models import Plan, Subscription
 from apps.tenants.models import AuditLog, Invitation, Membership, Tenant
 
@@ -109,6 +109,9 @@ class RbacInvitationsAuditTests(TestCase):
     # ==================== RBAC TESTS ====================
 
     def test_viewer_has_read_only_project_access(self):
+        if not apps.is_installed("apps.projects"):
+            self.skipTest("TaskFlow demo app is not installed.")
+        Project = apps.get_model("projects", "Project")
         client = self._client(self.viewer)
         # Create project as member first
         project = Project.objects.create(
@@ -133,6 +136,9 @@ class RbacInvitationsAuditTests(TestCase):
         self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
 
     def test_member_can_manage_own_project_not_others(self):
+        if not apps.is_installed("apps.projects"):
+            self.skipTest("TaskFlow demo app is not installed.")
+        Project = apps.get_model("projects", "Project")
         charlie_client = self._client(self.member)
         # Charlie creates own project
         res = charlie_client.post("/api/projects/", {"name": "Charlie Project"})
@@ -155,6 +161,9 @@ class RbacInvitationsAuditTests(TestCase):
         self.assertEqual(res.status_code, status.HTTP_404_NOT_FOUND)
 
     def test_admin_and_owner_can_manage_all_organization_projects(self):
+        if not apps.is_installed("apps.projects"):
+            self.skipTest("TaskFlow demo app is not installed.")
+        Project = apps.get_model("projects", "Project")
         project = Project.objects.create(name="Member Project", owner=self.member.pk)
 
         # Admin can update member project
@@ -406,29 +415,30 @@ class RbacInvitationsAuditTests(TestCase):
             ).exists()
         )
 
-        # 3. Project CRUD
-        charlie_client = self._client(self.member)
-        proj_res = charlie_client.post("/api/projects/", {"name": "Audit Test Project"})
-        proj_id = proj_res.data["id"]
-        self.assertTrue(
-            AuditLog.objects.filter(
-                tenant=self.tenant_a, action=AuditLog.Action.PROJECT_CREATED
-            ).exists()
-        )
+        # 3. Project CRUD (if demo app installed)
+        if apps.is_installed("apps.projects"):
+            charlie_client = self._client(self.member)
+            proj_res = charlie_client.post("/api/projects/", {"name": "Audit Test Project"})
+            proj_id = proj_res.data["id"]
+            self.assertTrue(
+                AuditLog.objects.filter(
+                    tenant=self.tenant_a, action=AuditLog.Action.PROJECT_CREATED
+                ).exists()
+            )
 
-        charlie_client.patch(f"/api/projects/{proj_id}/", {"name": "Audit Project Renamed"})
-        self.assertTrue(
-            AuditLog.objects.filter(
-                tenant=self.tenant_a, action=AuditLog.Action.PROJECT_UPDATED
-            ).exists()
-        )
+            charlie_client.patch(f"/api/projects/{proj_id}/", {"name": "Audit Project Renamed"})
+            self.assertTrue(
+                AuditLog.objects.filter(
+                    tenant=self.tenant_a, action=AuditLog.Action.PROJECT_UPDATED
+                ).exists()
+            )
 
-        charlie_client.delete(f"/api/projects/{proj_id}/")
-        self.assertTrue(
-            AuditLog.objects.filter(
-                tenant=self.tenant_a, action=AuditLog.Action.PROJECT_DELETED
-            ).exists()
-        )
+            charlie_client.delete(f"/api/projects/{proj_id}/")
+            self.assertTrue(
+                AuditLog.objects.filter(
+                    tenant=self.tenant_a, action=AuditLog.Action.PROJECT_DELETED
+                ).exists()
+            )
 
     def test_audit_logs_contain_no_sensitive_secrets(self):
         admin_client = self._client(self.admin)

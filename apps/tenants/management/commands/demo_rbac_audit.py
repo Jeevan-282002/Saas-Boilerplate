@@ -1,6 +1,7 @@
 import json
 from copy import deepcopy
 
+from django.apps import apps
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
@@ -10,7 +11,6 @@ from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APIClient
 
-from apps.projects.models import Project
 from apps.subscriptions.models import Plan, Subscription
 from apps.tenants.models import AuditLog, Invitation, Membership, Tenant
 
@@ -67,14 +67,16 @@ class Command(BaseCommand):
             tenant_a.save(using="default", update_fields=["database_alias"])
             tenant_b.database_alias = "tenant_b"
             tenant_b.save(using="default", update_fields=["database_alias"])
-            call_command("migrate", "projects", database="tenant_a", verbosity=0)
-            call_command("migrate", "projects", database="tenant_b", verbosity=0)
+            if apps.is_installed("apps.projects"):
+                call_command("migrate", "projects", database="tenant_a", verbosity=0)
+                call_command("migrate", "projects", database="tenant_b", verbosity=0)
         elif connections.databases["default"]["ENGINE"] == "django.db.backends.sqlite3":
             beta_db_path = str(settings.BASE_DIR / "db_beta.sqlite3")
             database_config = deepcopy(connections.databases["default"])
             database_config["NAME"] = beta_db_path
             connections.databases["tenant_beta"] = database_config
-            call_command("migrate", "projects", database="tenant_beta", verbosity=0)
+            if apps.is_installed("apps.projects"):
+                call_command("migrate", "projects", database="tenant_beta", verbosity=0)
             tenant_b.database_alias = "tenant_beta"
             tenant_b.save(using="default", update_fields=["database_alias"])
 
@@ -124,9 +126,13 @@ class Command(BaseCommand):
         )
 
         # Clear existing demo projects, memberships, and invitations for Eve/Acme
-        Project.objects.using(tenant_a.database_alias).filter(name__startswith="Demo").delete()
-        if tenant_b.database_alias in connections.databases:
-            Project.objects.using(tenant_b.database_alias).filter(name__startswith="Demo").delete()
+        if apps.is_installed("apps.projects"):
+            Project = apps.get_model("projects", "Project")
+            Project.objects.using(tenant_a.database_alias).filter(name__startswith="Demo").delete()
+            if tenant_b.database_alias in connections.databases:
+                Project.objects.using(tenant_b.database_alias).filter(
+                    name__startswith="Demo"
+                ).delete()
         Invitation.objects.using("default").filter(tenant=tenant_a).delete()
         Membership.objects.using("default").filter(tenant=tenant_a, user=eve_invitee).delete()
         AuditLog.objects.using("default").filter(tenant__in=[tenant_a, tenant_b]).delete()
@@ -179,64 +185,71 @@ class Command(BaseCommand):
         self.stdout.write(
             "\n" + self.style.MIGRATE_LABEL("--- Feature 2: Role-Based Access Control ---")
         )
-        charlie_client = APIClient()
-        charlie_client.force_authenticate(user=charlie_member)
-        charlie_client.defaults["HTTP_HOST"] = "localhost"
-        charlie_client.defaults["HTTP_X_ORGANIZATION"] = tenant_a.slug
-
-        create_proj_res = charlie_client.post(
-            "/api/projects/",
-            {"name": "Demo Charlie Task Engine", "description": "Created by Charlie"},
-            format="json",
-        )
-        proj_id = create_proj_res.data.get("id")
-        status_c = create_proj_res.status_code
-        self.stdout.write(
-            f"Member Charlie creates project -> Status: {status_c} (ID: {proj_id})"
-        )
-
-        # Dave (Viewer) reads projects
-        dave_client = APIClient()
-        dave_client.force_authenticate(user=dave_viewer)
-        dave_client.defaults["HTTP_HOST"] = "localhost"
-        dave_client.defaults["HTTP_X_ORGANIZATION"] = tenant_a.slug
-
-        list_proj_res = dave_client.get("/api/projects/")
-        proj_count = len(list_proj_res.data.get("results", list_proj_res.data))
-        status_code = list_proj_res.status_code
-        self.stdout.write(
-            f"Viewer Dave reads projects -> Status: {status_code}, Found: {proj_count}"
-        )
-
-        # Dave (Viewer) attempts mutation (Should be forbidden 403)
-        mutate_res = dave_client.patch(
-            f"/api/projects/{proj_id}/",
-            {"name": "Dave Hacked Project"},
-            format="json",
-        )
-        self.stdout.write(
-            f"Viewer Dave attempts update -> Status: {mutate_res.status_code} (Expected 403)"
-        )
-        assert mutate_res.status_code == status.HTTP_403_FORBIDDEN, (
-            "Viewer mutation was not blocked!"
-        )
-        self.stdout.write(self.style.SUCCESS("[OK] Viewer write mutation blocked successfully."))
-
-        # Bob (Admin) updates project
         bob_client = APIClient()
         bob_client.force_authenticate(user=bob_admin)
         bob_client.defaults["HTTP_HOST"] = "localhost"
         bob_client.defaults["HTTP_X_ORGANIZATION"] = tenant_a.slug
 
-        bob_update_res = bob_client.patch(
-            f"/api/projects/{proj_id}/",
-            {"name": "Demo Acme Core Task Engine"},
-            format="json",
-        )
-        name = bob_update_res.data.get("name")
-        b_status = bob_update_res.status_code
-        self.stdout.write(f"Admin Bob updates project -> Status: {b_status} ({name})")
-        self.stdout.write(self.style.SUCCESS("[OK] Admin project update succeeded."))
+        dave_client = APIClient()
+        dave_client.force_authenticate(user=dave_viewer)
+        dave_client.defaults["HTTP_HOST"] = "localhost"
+        dave_client.defaults["HTTP_X_ORGANIZATION"] = tenant_a.slug
+
+        if apps.is_installed("apps.projects"):
+            charlie_client = APIClient()
+            charlie_client.force_authenticate(user=charlie_member)
+            charlie_client.defaults["HTTP_HOST"] = "localhost"
+            charlie_client.defaults["HTTP_X_ORGANIZATION"] = tenant_a.slug
+
+            create_proj_res = charlie_client.post(
+                "/api/projects/",
+                {"name": "Demo Charlie Task Engine", "description": "Created by Charlie"},
+                format="json",
+            )
+            proj_id = create_proj_res.data.get("id")
+            status_c = create_proj_res.status_code
+            self.stdout.write(
+                f"Member Charlie creates project -> Status: {status_c} (ID: {proj_id})"
+            )
+
+            # Dave (Viewer) reads projects
+            list_proj_res = dave_client.get("/api/projects/")
+            proj_count = len(list_proj_res.data.get("results", list_proj_res.data))
+            status_code = list_proj_res.status_code
+            self.stdout.write(
+                f"Viewer Dave reads projects -> Status: {status_code}, Found: {proj_count}"
+            )
+
+            # Dave (Viewer) attempts mutation (Should be forbidden 403)
+            mutate_res = dave_client.patch(
+                f"/api/projects/{proj_id}/",
+                {"name": "Dave Hacked Project"},
+                format="json",
+            )
+            self.stdout.write(
+                f"Viewer Dave attempts update -> Status: {mutate_res.status_code} (Expected 403)"
+            )
+            assert mutate_res.status_code == status.HTTP_403_FORBIDDEN, (
+                "Viewer mutation was not blocked!"
+            )
+            self.stdout.write(
+                self.style.SUCCESS("[OK] Viewer write mutation blocked successfully.")
+            )
+
+            # Bob (Admin) updates project
+            bob_update_res = bob_client.patch(
+                f"/api/projects/{proj_id}/",
+                {"name": "Demo Acme Core Task Engine"},
+                format="json",
+            )
+            name = bob_update_res.data.get("name")
+            b_status = bob_update_res.status_code
+            self.stdout.write(f"Admin Bob updates project -> Status: {b_status} ({name})")
+            self.stdout.write(self.style.SUCCESS("[OK] Admin project update succeeded."))
+        else:
+            self.stdout.write(
+                "TaskFlow (apps.projects) not installed; skipping Project CRUD checks."
+            )
 
         # 5. Demonstration of Audit Logs
         self.stdout.write("\n" + self.style.MIGRATE_LABEL("--- Feature 3: Audit Logs ---"))
@@ -268,12 +281,13 @@ class Command(BaseCommand):
         frank_client.defaults["HTTP_HOST"] = "localhost"
         frank_client.defaults["HTTP_X_ORGANIZATION"] = tenant_b.slug
 
-        beta_projects = frank_client.get("/api/projects/")
-        beta_proj_count = len(beta_projects.data.get("results", beta_projects.data))
-        self.stdout.write(
-            f"Beta Dynamics projects visible to Frank: {beta_proj_count} (Acme projects hidden)"
-        )
-        assert beta_proj_count == 0, "Acme projects leaked to Beta Dynamics!"
+        if apps.is_installed("apps.projects"):
+            beta_projects = frank_client.get("/api/projects/")
+            beta_proj_count = len(beta_projects.data.get("results", beta_projects.data))
+            self.stdout.write(
+                f"Beta Dynamics projects visible to Frank: {beta_proj_count} (Acme projects hidden)"
+            )
+            assert beta_proj_count == 0, "Acme projects leaked to Beta Dynamics!"
 
         beta_logs = frank_client.get("/api/audit-logs/")
         beta_log_count = len(beta_logs.data.get("results", beta_logs.data))

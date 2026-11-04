@@ -1,6 +1,7 @@
 from datetime import timedelta
 from unittest.mock import patch
 
+from django.apps import apps
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.db import OperationalError, connection
@@ -11,7 +12,6 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from apps.projects.models import Project
 from apps.subscriptions.models import Plan, Subscription
 from apps.subscriptions.providers import VerifiedSubscriptionEvent
 from apps.subscriptions.services import (
@@ -69,7 +69,9 @@ class SubscriptionApiTests(TestCase):
             status=Subscription.Status.ACTIVE,
             starts_at=timezone.now(),
         )
-        Project.objects.create(name="Existing project", owner=self.owner.pk)
+        if apps.is_installed("apps.projects"):
+            Project = apps.get_model("projects", "Project")
+            Project.objects.create(name="Existing project", owner=self.owner.pk)
         self.client = self.authenticated_client(self.owner)
 
     def authenticated_client(self, user):
@@ -102,8 +104,9 @@ class SubscriptionApiTests(TestCase):
         self.assertEqual(response.data["organization"], "workspace")
         self.assertEqual(response.data["plan"]["code"], "free")
         self.assertEqual(usage.status_code, 200)
-        self.assertEqual(usage.data["projects"]["used"], 1)
-        self.assertEqual(usage.data["projects"]["limit"], 3)
+        if apps.is_installed("apps.projects"):
+            self.assertEqual(usage.data["projects"]["used"], 1)
+            self.assertEqual(usage.data["projects"]["limit"], 3)
         self.assertEqual(usage.data["users"]["used"], 1)
 
     def test_unlimited_usage_limits_report_null_remaining(self):
@@ -116,8 +119,9 @@ class SubscriptionApiTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIsNone(response.data["users"]["limit"])
         self.assertIsNone(response.data["users"]["remaining"])
-        self.assertIsNone(response.data["projects"]["limit"])
-        self.assertIsNone(response.data["projects"]["remaining"])
+        if apps.is_installed("apps.projects"):
+            self.assertIsNone(response.data["projects"]["limit"])
+            self.assertIsNone(response.data["projects"]["remaining"])
 
     def test_member_cannot_read_another_organizations_subscription(self):
         client = self.authenticated_client(self.owner)
@@ -138,6 +142,9 @@ class SubscriptionApiTests(TestCase):
         self.assertEqual(response.status_code, 403)
 
     def test_project_creation_enforces_current_plan_limit(self):
+        if not apps.is_installed("apps.projects"):
+            self.skipTest("TaskFlow demo app is not installed.")
+        Project = apps.get_model("projects", "Project")
         self.free_plan.usage_limits = {"projects": 1}
         self.free_plan.save(update_fields=["usage_limits"])
         response = self.client.post(
@@ -156,6 +163,9 @@ class SubscriptionApiTests(TestCase):
         self.assertFalse(Project.objects.filter(name="Over quota").exists())
 
     def test_zero_project_limit_blocks_project_creation(self):
+        if not apps.is_installed("apps.projects"):
+            self.skipTest("TaskFlow demo app is not installed.")
+        Project = apps.get_model("projects", "Project")
         self.free_plan.usage_limits = {"projects": 0}
         self.free_plan.save(update_fields=["usage_limits"])
 
@@ -169,6 +179,8 @@ class SubscriptionApiTests(TestCase):
         self.assertFalse(Project.objects.filter(name="Zero quota").exists())
 
     def test_future_subscription_start_blocks_usage_and_project_creation(self):
+        if not apps.is_installed("apps.projects"):
+            self.skipTest("TaskFlow demo app is not installed.")
         self.subscription.starts_at = timezone.now() + timedelta(days=1)
         self.subscription.save(update_fields=["starts_at"])
 
@@ -227,6 +239,8 @@ class SubscriptionApiTests(TestCase):
         self.assertEqual(response.data["status"], Subscription.Status.CANCELED)
 
     def test_past_due_subscription_does_not_allow_projects_or_usage(self):
+        if not apps.is_installed("apps.projects"):
+            self.skipTest("TaskFlow demo app is not installed.")
         self.subscription.status = Subscription.Status.PAST_DUE
         self.subscription.save(update_fields=["status"])
 

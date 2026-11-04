@@ -38,16 +38,24 @@ def _is_transient_connection_error(error):
 def register_tenant_database(alias):
     if alias in connections.databases:
         database_config = connections.databases[alias]
-        if TENANT_DATABASE_ALIAS_PATTERN.fullmatch(alias) and (
-            database_config["ENGINE"] != "django.db.backends.postgresql"
-            or database_config["NAME"] != alias
-        ):
-            raise RuntimeError("Tenant database alias has an unexpected database configuration.")
+        if TENANT_DATABASE_ALIAS_PATTERN.fullmatch(alias):
+            msg = "Tenant database alias has an unexpected database configuration."
+            if database_config["ENGINE"] == "django.db.backends.postgresql":
+                if database_config.get("NAME") != alias:
+                    raise RuntimeError(msg)
+            elif not getattr(settings, "ALLOW_DEFAULT_TENANT", False):
+                raise RuntimeError(msg)
         return alias
     if not TENANT_DATABASE_ALIAS_PATTERN.fullmatch(alias):
         raise RuntimeError("Tenant database alias is not a valid generated alias.")
     default_database = settings.DATABASES["default"]
     if default_database["ENGINE"] != "django.db.backends.postgresql":
+        if getattr(settings, "ALLOW_DEFAULT_TENANT", False):
+            with _database_registration_lock:
+                if alias not in connections.databases:
+                    database_config = deepcopy(default_database)
+                    connections.databases[alias] = database_config
+            return alias
         raise RuntimeError("Tenant database provisioning requires PostgreSQL.")
 
     with _database_registration_lock:
@@ -56,6 +64,14 @@ def register_tenant_database(alias):
             database_config["NAME"] = alias
             connections.databases[alias] = database_config
     return alias
+
+
+def deregister_tenant_database(alias):
+    """Close active connections and remove dynamic configuration for a tenant alias."""
+    if alias in connections:
+        connections[alias].close()
+    with _database_registration_lock:
+        connections.databases.pop(alias, None)
 
 
 def provision_tenant_database(tenant):
@@ -130,3 +146,52 @@ def _provision_tenant_database_once(alias, owner, admin_url):
             getattr(exc, "sqlstate", None),
         )
         raise
+
+
+def deprovision_tenant_database(tenant_or_alias):
+    """Terminate active database connections and drop PostgreSQL tenant database."""
+    alias = getattr(tenant_or_alias, "database_alias", tenant_or_alias)
+    if not TENANT_DATABASE_ALIAS_PATTERN.fullmatch(alias):
+        raise RuntimeError("Tenant database alias is not a valid generated alias.")
+
+    admin_url = settings.TENANT_DATABASE_ADMIN_URL
+    if not admin_url:
+        raise RuntimeError("TENANT_DATABASE_ADMIN_URL is not configured.")
+
+    deregister_tenant_database(alias)
+
+    stage = "connecting to provisioning database for deprovisioning"
+    try:
+        with psycopg.connect(admin_url, autocommit=True) as admin_connection:
+            stage = "acquiring deprovisioning lock"
+            admin_connection.execute("SELECT pg_advisory_lock(hashtext(%s))", (alias,))
+            try:
+                stage = "terminating active tenant connections"
+                admin_connection.execute(
+                    """
+                    SELECT pg_terminate_backend(pid)
+                    FROM pg_stat_activity
+                    WHERE datname = %s AND pid <> pg_backend_pid()
+                    """,
+                    (alias,),
+                )
+                stage = "dropping tenant database"
+                admin_connection.execute(
+                    sql.SQL("DROP DATABASE IF EXISTS {}").format(sql.Identifier(alias))
+                )
+            finally:
+                admin_connection.execute("SELECT pg_advisory_unlock(hashtext(%s))", (alias,))
+    except Exception as exc:
+        logger.error(
+            "Tenant database deprovisioning failed while %s for alias %s (%s; SQLSTATE %s).",
+            stage,
+            alias,
+            type(exc).__name__,
+            getattr(exc, "sqlstate", None),
+        )
+        raise
+
+    if hasattr(tenant_or_alias, "provisioning_status"):
+        tenant_or_alias.provisioning_status = "deprovisioned"
+        if hasattr(tenant_or_alias, "save"):
+            tenant_or_alias.save(update_fields=["provisioning_status"])

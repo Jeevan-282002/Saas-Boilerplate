@@ -33,7 +33,9 @@ include = ["config*", "apps*"]
 
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "config.settings"
+testpaths = ["apps", "config"]
 python_files = ["test_*.py", "*_tests.py", "tests.py"]
+norecursedirs = ["scratch", ".*", "build", "dist"]
 addopts = "-ra"
 
 [tool.ruff]
@@ -42,3 +44,6 @@ target-version = "py313"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
+
+[tool.ruff.lint.per-file-ignores]
+"**/migrations/*" = ["E501"]

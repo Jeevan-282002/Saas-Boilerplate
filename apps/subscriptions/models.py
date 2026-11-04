@@ -95,3 +95,38 @@ class Subscription(models.Model):
 
     def __str__(self):
         return f"{self.tenant.slug}: {self.plan.code} ({self.status})"
+
+
+class WebhookEvent(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        PROCESSED = "processed", "Processed"
+        FAILED = "failed", "Failed"
+        IGNORED = "ignored", "Ignored"
+
+    provider = models.CharField(max_length=32, db_index=True)
+    event_id = models.CharField(max_length=255, db_index=True)
+    event_type = models.CharField(max_length=128, blank=True)
+    payload_hash = models.CharField(max_length=64, db_index=True)
+    status = models.CharField(
+        max_length=16,
+        choices=Status.choices,
+        default=Status.PENDING,
+        db_index=True,
+    )
+    payload = models.JSONField(default=dict, blank=True)
+    error_message = models.TextField(blank=True)
+    processed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["provider", "event_id"],
+                name="unique_provider_webhook_event_id",
+            )
+        ]
+
+    def __str__(self):
+        return f"[{self.provider}] {self.event_id} ({self.status})"

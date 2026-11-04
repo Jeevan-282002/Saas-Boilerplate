@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 import psycopg
 import pytest
+from django.apps import apps
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
@@ -15,7 +16,6 @@ from django.test.testcases import _DatabaseFailure
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from apps.projects.models import Project
 from apps.subscriptions.models import Plan
 from apps.tenants.models import Membership, Tenant
 from apps.tenants.provisioning import (
@@ -500,7 +500,9 @@ class PostgreSQLOrganizationProvisioningTests(TransactionTestCase):
             self.assertEqual(existing_owner, (owner,))
 
             provision_tenant_database(tenant)
-            self.assertFalse(Project.objects.using(alias).exists())
+            if apps.is_installed("apps.projects"):
+                Project = apps.get_model("projects", "Project")
+                self.assertFalse(Project.objects.using(alias).exists())
         finally:
             if alias in connections.databases:
                 connections[alias].close()
@@ -552,24 +554,28 @@ class PostgreSQLOrganizationProvisioningTests(TransactionTestCase):
                 Membership.objects.get(user=user, tenant=tenant).role,
                 Membership.Role.ADMIN,
             )
-            self.assertFalse(Project.objects.using(alias).exists())
+            if apps.is_installed("apps.projects"):
+                Project = apps.get_model("projects", "Project")
+                self.assertFalse(Project.objects.using(alias).exists())
 
-            project_response = client.post(
-                "/api/projects/",
-                {"name": "Created in provisioned tenant", "description": ""},
-                format="json",
-                HTTP_X_ORGANIZATION=tenant.slug,
-            )
+                project_response = client.post(
+                    "/api/projects/",
+                    {"name": "Created in provisioned tenant", "description": ""},
+                    format="json",
+                    HTTP_X_ORGANIZATION=tenant.slug,
+                )
 
-            self.assertEqual(project_response.status_code, 201, project_response.data)
-            self.assertTrue(
-                Project.objects.using(alias).filter(name="Created in provisioned tenant").exists()
-            )
-            self.assertFalse(
-                Project.objects.using("tenant_a")
-                .filter(name="Created in provisioned tenant")
-                .exists()
-            )
+                self.assertEqual(project_response.status_code, 201, project_response.data)
+                self.assertTrue(
+                    Project.objects.using(alias)
+                    .filter(name="Created in provisioned tenant")
+                    .exists()
+                )
+                self.assertFalse(
+                    Project.objects.using("tenant_a")
+                    .filter(name="Created in provisioned tenant")
+                    .exists()
+                )
         finally:
             if alias is None:
                 tenant = Tenant.objects.filter(slug="provisioned-workspace").first()

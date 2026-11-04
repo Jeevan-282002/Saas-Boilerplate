@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.contrib import admin
 from django.urls import include, path
 from drf_spectacular.views import (
@@ -5,21 +6,22 @@ from drf_spectacular.views import (
     SpectacularRedocView,
     SpectacularSwaggerView,
 )
-from rest_framework.routers import DefaultRouter
 
-from apps.projects.views import DashboardStatsView, DashboardView, ProjectViewSet, TaskViewSet
+from apps.common.views import DashboardStatsView, DashboardView
 from apps.subscriptions.views import (
     CancelSubscriptionView,
     ChangePlanView,
     CurrentSubscriptionView,
     PlanListView,
     SubscriptionUsageView,
+    WebhookView,
 )
 from apps.tenants.views import (
     AuditLogListView,
     InvitationAcceptView,
     InvitationListCreateView,
     InvitationRevokeView,
+    LogoutView,
     MemberDetailView,
     MemberListView,
     OrganizationListView,
@@ -29,10 +31,7 @@ from apps.tenants.views import (
     health,
 )
 
-router = DefaultRouter()
-router.register("projects", ProjectViewSet, basename="project")
-router.register("tasks", TaskViewSet, basename="task")
-
+# Core Reusable Django SaaS Foundation URLs
 urlpatterns = [
     path("", DashboardView.as_view(), name="dashboard"),
     path("dashboard/", DashboardView.as_view(), name="dashboard-alias"),
@@ -41,6 +40,7 @@ urlpatterns = [
     path("api/auth/register/", RegisterView.as_view(), name="auth-register"),
     path("api/auth/token/", ThrottledTokenObtainPairView.as_view(), name="token_obtain_pair"),
     path("api/auth/token/refresh/", ThrottledTokenRefreshView.as_view(), name="token_refresh"),
+    path("api/auth/logout/", LogoutView.as_view(), name="auth-logout"),
     path("api/organizations/", OrganizationListView.as_view(), name="organizations"),
     path("api/members/", MemberListView.as_view(), name="member-list"),
     path("api/members/<int:pk>/", MemberDetailView.as_view(), name="member-detail"),
@@ -65,9 +65,20 @@ urlpatterns = [
         CancelSubscriptionView.as_view(),
         name="subscription-cancel",
     ),
+    path(
+        "api/subscriptions/webhooks/<str:provider>/",
+        WebhookView.as_view(),
+        name="subscription-webhook",
+    ),
     path("api/dashboard/stats/", DashboardStatsView.as_view(), name="dashboard-stats"),
     path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
     path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="swagger-ui"),
     path("api/redoc/", SpectacularRedocView.as_view(url_name="schema"), name="redoc"),
-    path("api/", include(router.urls)),
 ]
+
+# Pluggable Demo Applications (Safe to delete or replace with your own custom SaaS app)
+if "apps.projects" in settings.INSTALLED_APPS:
+    urlpatterns.append(path("api/", include("apps.projects.urls")))
+
+if "apps.contacts" in settings.INSTALLED_APPS:
+    urlpatterns.append(path("api/", include("apps.contacts.urls")))

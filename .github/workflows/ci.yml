@@ -71,8 +71,8 @@ jobs:
           DJANGO_SECRET_KEY: ci-only-secret-50-characters-long-for-testing-purposes-12345
           DJANGO_DEBUG: "true"
           DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1,testserver
-          DATABASE_URL: ******localhost:5432/app
-          DJANGO_TENANT_DATABASES: '{"tenant_a":"******localhost:5432/tenant_a","tenant_b":"******localhost:5432/tenant_b"}'
+          DATABASE_URL: postgresql://app:app@localhost:5432/app
+          DJANGO_TENANT_DATABASES: '{"tenant_a":"postgresql://app:app@localhost:5432/tenant_a","tenant_b":"postgresql://app:app@localhost:5432/tenant_b"}'
           DJANGO_ALLOW_DEFAULT_TENANT: "false"
       - name: Run pytest
         run: pytest --junitxml=test-results.xml
@@ -96,6 +96,7 @@ jobs:
               "test_each_tenant_reads_only_its_own_database",
               "test_cross_tenant_object_id_cannot_be_read_modified_or_deleted",
               "test_tenant_write_uses_selected_database",
+              "test_project_request_cannot_override_tenant_with_injected_ids",
               "test_concurrent_project_creation_cannot_exceed_plan_limit",
               "test_unknown_tenant_host_is_rejected",
               "test_inactive_tenant_host_is_rejected",
@@ -106,6 +107,9 @@ jobs:
               "test_partial_database_creation_can_be_recovered_without_dropping_database",
               "test_signup_creates_and_routes_to_a_migrated_tenant_database",
           }
+          recovery_test = "test_partial_database_creation_can_be_recovered_without_dropping_database"
+          assert recovery_test in expected, f"PostgreSQL recovery test '{recovery_test}' must be declared in expected tests"
+
           cases = [
               case
               for case in ET.parse("test-results.xml").iter("testcase")
@@ -121,6 +125,8 @@ jobs:
               for case in ET.parse("test-results.xml").iter("testcase")
               if case.find("skipped") is not None
           ]
+          assert recovery_test in counts, f"PostgreSQL recovery test '{recovery_test}' was missing / not reported!"
+          assert recovery_test not in skipped, f"PostgreSQL recovery test '{recovery_test}' was skipped!"
           assert not missing, f"PostgreSQL tests were not reported: {sorted(missing)}"
           assert not duplicates, f"Duplicate PostgreSQL test results: {sorted(duplicates)}"
           assert not skipped, f"Tests unexpectedly skipped with PostgreSQL configured: {skipped}"
@@ -129,7 +135,7 @@ jobs:
               assert case.find("skipped") is None, f"{name} was skipped"
               assert case.find("failure") is None, f"{name} failed"
               assert case.find("error") is None, f"{name} errored"
-          print(f"All {len(expected)} PostgreSQL integration tests passed")
+          print(f"All {len(expected)} PostgreSQL integration tests (including {recovery_test}) passed")
           PY
       - name: Verify Redis cache and Celery task round-trip
         env:
@@ -137,7 +143,7 @@ jobs:
           DJANGO_DEBUG: "false"
           DJANGO_SECRET_KEY: ci-only-secret-50-characters-long-for-testing-purposes-12345
           DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1,testserver
-          DATABASE_URL: ******localhost:5432/app
+          DATABASE_URL: postgresql://app:app@localhost:5432/app
           REDIS_URL: redis://localhost:6379/0
           DJANGO_CACHE_URL: redis://localhost:6379/1
         run: |
@@ -187,6 +193,7 @@ jobs:
               "test_each_tenant_reads_only_its_own_database",
               "test_cross_tenant_object_id_cannot_be_read_modified_or_deleted",
               "test_tenant_write_uses_selected_database",
+              "test_project_request_cannot_override_tenant_with_injected_ids",
               "test_concurrent_project_creation_cannot_exceed_plan_limit",
               "test_unknown_tenant_host_is_rejected",
               "test_inactive_tenant_host_is_rejected",

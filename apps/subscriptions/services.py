@@ -5,7 +5,6 @@ from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied
 
 from apps.subscriptions.models import Subscription
-from apps.tenants.models import Membership
 
 ENTITLED_STATUSES = {Subscription.Status.ACTIVE, Subscription.Status.TRIALING}
 
@@ -39,44 +38,21 @@ def get_current_subscription(tenant, *, for_update=False):
 
 
 def get_usage(subscription, tenant_database):
-    from apps.projects.models import Project
+    from apps.subscriptions.quota import quota_registry
 
-    users = Membership.objects.using("default").filter(tenant_id=subscription.tenant_id).count()
-    projects = Project.objects.using(tenant_database).count()
-    return {
-        "users": {
-            "used": users,
-            "limit": subscription.plan.user_limit,
-            "remaining": (
-                None
-                if subscription.plan.user_limit is None
-                else max(subscription.plan.user_limit - users, 0)
-            ),
-        },
-        "projects": {
-            "used": projects,
-            "limit": subscription.plan.usage_limits.get("projects"),
-            "remaining": (
-                None
-                if subscription.plan.usage_limits.get("projects") is None
-                else max(subscription.plan.usage_limits["projects"] - projects, 0)
-            ),
-        },
-    }
+    return quota_registry.get_all_usage(subscription, tenant_database=tenant_database)
 
 
 def enforce_project_limit(subscription, tenant_database):
-    from apps.projects.models import Project
+    from apps.subscriptions.quota import quota_registry
 
-    limit = subscription.plan.usage_limits.get("projects")
-    if limit is not None and Project.objects.using(tenant_database).count() >= limit:
-        raise PermissionDenied("The organization's project limit has been reached.")
+    quota_registry.enforce(subscription, "projects", tenant_database=tenant_database)
 
 
 def enforce_user_limit(subscription):
-    users = Membership.objects.using("default").filter(tenant_id=subscription.tenant_id).count()
-    if subscription.plan.user_limit is not None and users >= subscription.plan.user_limit:
-        raise PermissionDenied("The organization's user limit has been reached.")
+    from apps.subscriptions.quota import quota_registry
+
+    quota_registry.enforce(subscription, "users")
 
 
 def cancel_subscription(subscription, *, immediately=False):

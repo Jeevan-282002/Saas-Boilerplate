@@ -10,8 +10,10 @@ import dj_database_url
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-if os.environ.get("DJANGO_LOAD_DOTENV", "false").lower() == "true":
-    load_dotenv(BASE_DIR / ".env")
+if os.environ.get("DJANGO_LOAD_DOTENV", "true").lower() in {"true", "1"}:
+    env_path = BASE_DIR / ".env"
+    if env_path.exists():
+        load_dotenv(env_path)
 
 ENVIRONMENT = os.environ.get("DJANGO_ENV", "").strip().lower()
 if ENVIRONMENT not in {"development", "test", "production"}:
@@ -150,24 +152,41 @@ CSRF_TRUSTED_ORIGINS = [
     if origin.strip()
 ]
 
-INSTALLED_APPS = [
+DJANGO_CORE_APPS = [
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+]
+
+THIRD_PARTY_APPS = [
     "rest_framework",
     "rest_framework_simplejwt.token_blacklist",
     "django_filters",
     "drf_spectacular",
+]
+
+FOUNDATION_APPS = [
+    "apps.common",
     "apps.tenants",
-    "apps.projects",
     "apps.subscriptions",
 ]
 
+# Pluggable Demo SaaS Applications (Safe to delete or disable)
+ENABLE_DEMO_APPS = _environment_bool("DJANGO_ENABLE_DEMO_APPS", True)
+DEMO_SAAS_APPS = [
+    "apps.projects",  # TaskFlow demo product
+    "apps.contacts",  # CRM contacts demo
+] if ENABLE_DEMO_APPS else []
+
+INSTALLED_APPS = DJANGO_CORE_APPS + THIRD_PARTY_APPS + FOUNDATION_APPS + DEMO_SAAS_APPS
+
 MIDDLEWARE = [
+    "apps.common.middleware.RequestCorrelationMiddleware",
     "django.middleware.security.SecurityMiddleware",
+    "apps.common.middleware.SecurityHeadersMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -219,7 +238,12 @@ for alias, database_url in tenant_databases.items():
     DATABASES[alias] = tenant_database
 
 DATABASE_ROUTERS = ["apps.tenants.db_router.TenantDatabaseRouter"]
-TENANT_DATABASE_APPS = {"projects"}
+# App labels dynamically routed to isolated tenant databases.
+# When replacing TaskFlow with your custom SaaS, configure your custom tenant app labels.
+TENANT_DATABASE_APPS = {
+    app.split(".")[-1]
+    for app in DEMO_SAAS_APPS
+}
 DEFAULT_TENANT_ALIAS = os.environ.get("DJANGO_DEFAULT_TENANT_ALIAS", "default")
 ALLOW_DEFAULT_TENANT = _environment_bool("DJANGO_ALLOW_DEFAULT_TENANT", False)
 if IS_PRODUCTION and ALLOW_DEFAULT_TENANT:

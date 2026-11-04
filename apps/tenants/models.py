@@ -8,6 +8,8 @@ class Tenant(models.Model):
     class ProvisioningStatus(models.TextChoices):
         PENDING = "pending", "Pending"
         READY = "ready", "Ready"
+        FAILED = "failed", "Failed"
+        DEPROVISIONED = "deprovisioned", "Deprovisioned"
 
     name = models.CharField(max_length=150)
     slug = models.SlugField(max_length=63, unique=True)
