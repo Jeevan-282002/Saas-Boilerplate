@@ -9,11 +9,13 @@ WORKDIR /app
 RUN addgroup --system django && adduser --system --ingroup django django
 
 COPY pyproject.toml ./
+RUN python -c "import tomllib; print('\n'.join(tomllib.load(open('pyproject.toml','rb'))['project']['dependencies']))" > /tmp/requirements.txt \
+    && pip install --no-cache-dir -r /tmp/requirements.txt \
+    && rm -f /tmp/requirements.txt
 COPY config ./config
 COPY apps ./apps
 COPY templates ./templates
 COPY manage.py ./
-RUN pip install --upgrade pip && pip install .
 RUN DJANGO_ENV=development DJANGO_SECRET_KEY=build-only-secret DJANGO_DEBUG=true python manage.py collectstatic --noinput
 RUN chown -R django:django /app
 

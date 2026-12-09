@@ -4,11 +4,12 @@ services:
     env_file: .env
     environment:
       DJANGO_ENV: ${DJANGO_ENV:-development}
-      DJANGO_ALLOWED_HOSTS: "${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1,api},.localhost"
-      TENANT_DATABASE_ADMIN_URL: ${TENANT_DATABASE_ADMIN_URL:-postgres://app:app@db:5432/postgres}
+      DJANGO_ALLOWED_HOSTS: "${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1,api,.localhost}"
+      TENANT_DATABASE_ADMIN_URL: ${TENANT_DATABASE_ADMIN_URL:-postgresql://app:app@db:5432/postgres}
     command: >
-      sh -c "python manage.py migrate --database default &&
-             gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 60 --graceful-timeout 30"
+      sh -c "python manage.py migrate --database default --noinput &&
+             ([ -f staticfiles/staticfiles.json ] || python manage.py collectstatic --noinput) &&
+             gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 60 --graceful-timeout 30 --access-logfile - --error-logfile -"
     ports:
       - "127.0.0.1:${DJANGO_API_PORT:-8000}:8000"
     depends_on:
@@ -24,56 +25,74 @@ services:
           "-c",
           "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health/', timeout=3)",
         ]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 30s
+      interval: 3s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
 
   worker:
     build: .
     env_file: .env
     environment:
       DJANGO_ENV: ${DJANGO_ENV:-development}
+      TENANT_DATABASE_ADMIN_URL: ${TENANT_DATABASE_ADMIN_URL:-postgresql://app:app@db:5432/postgres}
     command: celery -A config worker --loglevel=INFO
     depends_on:
       api:
         condition: service_healthy
+      db:
+        condition: service_healthy
       redis:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "celery -A config inspect ping --timeout=5 | grep -q pong"]
-      interval: 30s
+      test: ["CMD-SHELL", "celery -A config inspect ping -d celery@$$(hostname) --timeout=3 | grep -q pong"]
+      interval: 5s
       timeout: 10s
-      retries: 3
-      start_period: 30s
+      retries: 6
+      start_period: 15s
 
   beat:
     build: .
     env_file: .env
     environment:
       DJANGO_ENV: ${DJANGO_ENV:-development}
+      TENANT_DATABASE_ADMIN_URL: ${TENANT_DATABASE_ADMIN_URL:-postgresql://app:app@db:5432/postgres}
     command: celery -A config beat --loglevel=INFO --schedule=/tmp/celerybeat-schedule
     depends_on:
       api:
         condition: service_healthy
+      db:
+        condition: service_healthy
       redis:
         condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import glob, os, sys; pids = [p for p in glob.glob('/proc/[0-9]*/cmdline') if 'celery' in open(p, 'rb').read().decode('utf-8', 'ignore') and 'beat' in open(p, 'rb').read().decode('utf-8', 'ignore')]; sys.exit(0 if pids and any(os.path.exists(f) for f in glob.glob('/tmp/celerybeat-schedule*')) else 1)",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 8
+      start_period: 10s
 
   db:
     image: postgres:17-alpine
     environment:
-      POSTGRES_DB: app
-      POSTGRES_USER: app
-      POSTGRES_PASSWORD: app
+      POSTGRES_DB: ${POSTGRES_DB:-app}
+      POSTGRES_USER: ${POSTGRES_USER:-app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-app}
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U app -d app"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-app} -d ${POSTGRES_DB:-app}"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
 
   redis:
     image: redis:7-alpine
@@ -81,9 +100,9 @@ services:
       - "127.0.0.1:${REDIS_PORT:-6379}:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
+      interval: 2s
       timeout: 3s
-      retries: 10
+      retries: 15
 
   nginx:
     image: nginx:alpine

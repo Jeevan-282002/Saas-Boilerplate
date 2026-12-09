@@ -75,77 +75,158 @@ flowchart LR
 | API Documentation | drf-spectacular       | 0.28+   |
 | Containers        | Docker Compose        | v2      |
 
-## Quick Start
+## Quick Start (One-Command Local Setup)
 
-### 1. Clone the Repository
+> **Local Development vs. Production:** The `./saasforge setup` workflow below provisions a **local development environment** using Docker Compose (`DEBUG=true`, local HTTP on `127.0.0.1`, container-local credentials in `.env.example`). It is **not** a production deployment. For staging/production hardening, least-privilege PostgreSQL roles, TLS/HSTS, and managed secrets, refer to [`.env.staging.example`](.env.staging.example), [`scripts/init_staging_db.sql`](scripts/init_staging_db.sql), and the [Production Readiness Guide](docs/PRODUCTION_READINESS.md).
+
+### 1. System Prerequisites
+
+* **Docker** and **Docker Compose v2+** (Docker Desktop on Windows/macOS, or Docker Engine + Compose plugin on Linux/WSL2) — daemon must be running.
+* **Python 3.8+** on the host (used by the cross-platform `saasforge` launcher; the application itself runs in Python 3.13 inside Docker).
+* **Git** (or downloaded repository archive).
+
+> **Guided Prerequisite Bootstrap:** If Python or Docker is missing (or Docker Desktop / Engine is stopped) when running interactively, `./saasforge setup` / `.\saasforge.ps1 setup` will ask for your confirmation and launch the native OS installer or service (`winget` + UAC on Windows, `brew` on macOS, `get.docker.com` / `systemctl` + `sudo` on Linux, or `uv` for standalone Python) — you only need to approve the OS permission prompt. On Windows, a one-time reboot may be required if Docker Desktop enables WSL 2 for the first time.
+
+### 2. Download the Repository
 
 ```bash
-git clone https://github.com/Jeevan-282002/Saas-Boilerplate.git django-saas-foundation
-cd django-saas-foundation
+git clone https://github.com/Jeevan-282002/Saas-Boilerplate.git Saas-Boilerplate
+cd Saas-Boilerplate
 ```
 
-### 2. Create Virtual Environment
+### 3. Run One-Command Setup
 
-**Linux / macOS:**
+**Linux / macOS / WSL:**
+
+```bash
+./saasforge setup
+```
+
+**Windows PowerShell:**
+
+```powershell
+.\saasforge.ps1 setup
+```
+
+> If Windows PowerShell script execution is restricted on your system, run:
+> `powershell -ExecutionPolicy Bypass -File .\saasforge.ps1 setup`
+
+### 4. What Happens Automatically
+
+Executing `setup` runs an idempotent 10-step pipeline without overwriting existing `.env` secrets or deleting database volumes:
+
+1. **System Requirements:** Verifies `docker`, `docker compose` v2+, and that the Docker daemon is running.
+2. **Environment Initialization:** Creates `.env` from `.env.example` if missing and generates a cryptographically random `DJANGO_SECRET_KEY`. If `.env` already exists, validates mandatory PostgreSQL, Redis, Celery, and host variables while preserving your settings.
+3. **Docker Image Build:** Builds the Python 3.13 application image from `Dockerfile`.
+4. **PostgreSQL 17:** Starts `db` and waits for `pg_isready` and SQL readiness (`SELECT 1`).
+5. **Redis 7:** Starts `redis` and waits for `redis-cli ping` (`PONG`).
+6. **Django Migrations & Provisioning Check:** Runs `manage.py check`, applies central migrations (`migrate --database default`), verifies seeded plans (`free`, `pro`, `business`), checks `CREATEDB`/role privileges on `TENANT_DATABASE_ADMIN_URL`, verifies dynamic tenant alias registration, and migrates any existing `ready` tenants (`migrate_tenants`).
+7. **Static Files:** Collects static assets and verifies `staticfiles/staticfiles.json`.
+8. **Administrator Bootstrap:** Prompts interactively for an initial superuser (or reads `SAASFORGE_ADMIN_USERNAME`, `SAASFORGE_ADMIN_EMAIL`, and `SAASFORGE_ADMIN_PASSWORD` for non-interactive runs). Skips safely if an active administrator already exists.
+9. **Application & Celery Services:** Starts `api` (Gunicorn), `worker` (Celery Worker), and `beat` (Celery Beat) and waits for container health checks.
+10. **End-to-End Health Verification:** Probes `/api/health/`, `/api/docs/`, `/admin/login/`, PostgreSQL, Redis, Celery Beat schedule (`expire-subscriptions-hourly`), and executes a live Celery task round-trip.
+
+### 5. Access the Application
+
+Once setup completes:
+
+* **Dashboard / API Root:** http://localhost:8000/
+* **Health Check:** http://localhost:8000/api/health/
+* **Swagger UI (OpenAPI):** http://localhost:8000/api/docs/
+* **ReDoc:** http://localhost:8000/api/redoc/
+
+### 6. Access Django Admin
+
+Open **http://localhost:8000/admin/** and sign in with the administrator account created during setup. To create another administrator later:
+
+```bash
+./saasforge createsuperuser
+```
+
+### 7. Create Your First Organization
+
+1. Register a user and obtain a JWT token:
+   ```bash
+   curl -s -X POST http://localhost:8000/api/auth/register/ \
+     -H "Content-Type: application/json" \
+     -d '{"username":"founder","email":"founder@example.com","password":"StrongPassword!123"}'
+
+   TOKEN=$(curl -s -X POST http://localhost:8000/api/auth/token/ \
+     -H "Content-Type: application/json" \
+     -d '{"username":"founder","password":"StrongPassword!123"}' | python3 -c "import sys,json; print(json.load(sys.stdin)['access'])")
+   ```
+2. Create an organization (automatically provisions an isolated tenant database):
+   ```bash
+   curl -s -X POST http://localhost:8000/api/organizations/ \
+     -H "Authorization: Bearer $TOKEN" \
+     -H "Content-Type: application/json" \
+     -d '{"name":"Acme Corp"}'
+   ```
+3. Access tenant-scoped endpoints using the `X-Organization: acme-corp` header (or `acme-corp.localhost:8000`).
+
+### 8. How Tenant Databases Are Provisioned & Verified
+
+When an organization is created via `POST /api/organizations/`, SaaSForge:
+1. Creates a central `Tenant` record with a generated `tenant_<uuid>` alias (`provisioning_status=pending`).
+2. Connects to PostgreSQL via `TENANT_DATABASE_ADMIN_URL`, acquires an advisory lock, runs `CREATE DATABASE tenant_<uuid> OWNER <default_user>`, registers the alias dynamically, and runs tenant-app migrations (`projects`, `contacts`).
+3. Assigns the default Free subscription plan and marks the tenant `ready`.
+
+Verify the full tenant lifecycle (creation, migrations, routing, live Celery worker tenant-context execution, cross-tenant isolation, and cleanup of isolated test resources):
+
+```bash
+./saasforge verify-tenants
+# Windows PowerShell:
+.\saasforge.ps1 verify-tenants
+```
+
+### 9. Stop, Restart, and Check Status Safely
+
+```bash
+./saasforge status      # Show container states and health
+./saasforge stop        # Stop containers without deleting PostgreSQL data
+./saasforge restart     # Restart running services
+./saasforge verify      # Re-run full runtime health verification
+./saasforge setup       # Safe to re-run anytime; preserves data and .env
+```
+
+### 10. View Application Logs
+
+```bash
+./saasforge logs                # Follow logs from all services
+./saasforge logs api worker     # Follow specific services
+```
+
+### 11. Troubleshooting Common Errors
+
+* **Windows PowerShell execution policy error:** Run `powershell -ExecutionPolicy Bypass -File .\saasforge.ps1 setup` (or enable local scripts for your user with `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`).
+* **Docker daemon not running:** Start Docker Desktop (Windows/macOS), enable WSL2 integration (WSL), or run `sudo systemctl start docker` (Linux), then re-run `./saasforge setup`.
+* **Port already in use (`5432`, `6379`, `8000`):** Stop the conflicting local service or change `DJANGO_API_PORT`, `POSTGRES_PORT`, or `REDIS_PORT` in `.env` and re-run `./saasforge setup`.
+* **Existing `.env` uses `localhost` for Postgres/Redis:** Inside Docker containers, `localhost` points to the container itself rather than `db` or `redis`. Confirm the prompt during setup to update hostnames to `db`/`redis` (your secrets are preserved).
+* **Non-interactive CI / scripted setup:** Pass `--non-interactive` along with `SAASFORGE_ADMIN_USERNAME`, `SAASFORGE_ADMIN_EMAIL`, and `SAASFORGE_ADMIN_PASSWORD`.
+
+### 12. Resetting Your Local Environment Safely
+
+`./saasforge setup` and `./saasforge stop` **never** delete your database volumes. If you intentionally want to wipe all local PostgreSQL data and start from a clean slate:
+
+```bash
+./saasforge stop
+docker compose down -v   # WARNING: Permanently deletes local postgres_data volume!
+rm .env                  # Optional: regenerate a fresh .env on next setup
+./saasforge setup
+```
+
+<details>
+<summary>Manual Host Virtual Environment Workflow (for local IDE/pytest development)</summary>
 
 ```bash
 python3 -m venv .venv
-source .venv/bin/activate
-```
-
-**Windows PowerShell:**
-
-```powershell
-python -m venv .venv
-.venv\Scripts\Activate.ps1
-```
-
-### 3. Install Dependencies
-
-```bash
+source .venv/bin/activate   # Windows: .venv\Scripts\Activate.ps1
 pip install --upgrade pip
 pip install -e ".[dev]"
+./saasforge test            # Runs pytest against local Compose Postgres & Redis
 ```
 
-### 4. Configure Environment
-
-**Linux / macOS:**
-
-```bash
-cp .env.example .env
-```
-
-**Windows PowerShell:**
-
-```powershell
-Copy-Item .env.example .env
-```
-
-Generate a secure secret key:
-
-```bash
-python -c "import secrets; print(secrets.token_urlsafe(60))"
-```
-
-Add the generated value to `DJANGO_SECRET_KEY` in `.env` and configure the required database and Redis settings.
-
-### 5. Run Migrations and Start Server
-
-```bash
-python manage.py migrate --database default
-python manage.py runserver 0.0.0.0:8000
-```
-
-* Dashboard: http://localhost:8000/
-* Swagger UI: http://localhost:8000/api/docs/
-
-### Docker Compose
-
-```bash
-docker compose up -d --build
-docker compose ps
-docker compose logs -f
-```
+</details>
 
 ## Demo Videos
 

@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+CLI_SCRIPT="$SCRIPT_DIR/scripts/saasforge_cli.py"
+
+if [ ! -f "$CLI_SCRIPT" ]; then
+    echo "Error: Could not find $CLI_SCRIPT" >&2
+    exit 1
+fi
+
+find_python() {
+    for candidate in "$SCRIPT_DIR/.venv/bin/python" "$HOME/.local/bin/python3" python3 python; do
+        if command -v "$candidate" >/dev/null 2>&1; then
+            if "$candidate" -c "import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)" >/dev/null 2>&1; then
+                echo "$candidate"
+                return 0
+            fi
+        fi
+    done
+
+    if command -v uv >/dev/null 2>&1; then
+        local uv_py
+        uv_py="$(uv python find ">=3.8" 2>/dev/null || true)"
+        if [ -n "$uv_py" ] && [ -x "$uv_py" ]; then
+            echo "$uv_py"
+            return 0
+        fi
+    fi
+    return 1
+}
+
+PYTHON_BIN="$(find_python || true)"
+
+if [ -z "$PYTHON_BIN" ] && [ -t 0 ] && [ -t 1 ]; then
+    printf "Python 3.8+ is not installed. Attempt automatic installation now? [y/N]: "
+    read -r answer
+    case "$answer" in
+        [yY]|[yY][eE][sS])
+            if command -v curl >/dev/null 2>&1; then
+                echo "Installing standalone Python 3.13 via uv (no root required)..."
+                curl -LsSf https://astral.sh/uv/install.sh | sh
+                export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
+                uv python install 3.13
+                PYTHON_BIN="$(find_python || true)"
+            elif command -v apt-get >/dev/null 2>&1; then
+                echo "Installing python3 via apt-get (sudo permission required)..."
+                sudo apt-get update && sudo apt-get install -y python3
+                PYTHON_BIN="$(find_python || true)"
+            elif command -v brew >/dev/null 2>&1; then
+                echo "Installing python3 via Homebrew..."
+                brew install python
+                PYTHON_BIN="$(find_python || true)"
+            fi
+            ;;
+    esac
+fi
+
+if [ -z "$PYTHON_BIN" ]; then
+    echo "Error: Python 3.8+ is required to run the SaaSForge setup CLI." >&2
+    echo "Install Python 3 (e.g. 'sudo apt install python3' on Ubuntu/WSL or 'brew install python' on macOS) and retry." >&2
+    exit 1
+fi
+
+export MSYS_NO_PATHCONV=1
+exec "$PYTHON_BIN" "$CLI_SCRIPT" "$@"

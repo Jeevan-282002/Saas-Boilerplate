@@ -21,6 +21,8 @@ class TenantAwareTask(Task):
     """
 
     abstract = True
+    # Allow _tenant_alias and _correlation_id kwargs in apply_async() before __call__ pops them.
+    typing = False
 
     def __call__(self, *args: Any, **kwargs: Any) -> Any:
         tenant_alias = kwargs.pop("_tenant_alias", None)
@@ -106,3 +108,31 @@ def dispatch_outbox_events(self) -> int:
                 event.save(using="default", update_fields=["status", "error_message"])
 
     return dispatched_count
+
+
+@shared_task(base=TenantAwareTask)
+def health_check(probe: str = "ping") -> dict[str, Any]:
+    """Lightweight Celery worker health-check and tenant-context verification task."""
+    from django.db import connections
+
+    from apps.tenants.context import get_tenant_alias
+
+    tenant_alias = get_tenant_alias()
+    db_alias = tenant_alias or "default"
+    connection = connections[db_alias]
+    with connection.cursor() as cursor:
+        if connection.vendor == "postgresql":
+            cursor.execute("SELECT current_database()")
+            row = cursor.fetchone()
+            db_name = row[0] if row else None
+        else:
+            cursor.execute("SELECT 1")
+            cursor.fetchone()
+            db_name = connection.settings_dict.get("NAME")
+    return {
+        "status": "ok",
+        "probe": probe,
+        "tenant_alias": tenant_alias,
+        "database": db_name,
+        "correlation_id": get_correlation_id(),
+    }
