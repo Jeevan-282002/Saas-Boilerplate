@@ -308,6 +308,23 @@ class SaaSForgeCliUnitTests(SimpleTestCase):
         mock_popen.assert_called_once()
         mock_wait.assert_called_once()
 
+    def test_ensure_service_up_recreates_networkless_container(self):
+        with patch.object(
+            saasforge_cli,
+            "_run",
+            side_effect=[
+                subprocess.CompletedProcess(["up"], 0, "", ""),
+                subprocess.CompletedProcess(["ps"], 0, "abc123\n", ""),
+                subprocess.CompletedProcess(["inspect"], 0, "0\n", ""),
+                subprocess.CompletedProcess(["up", "--force-recreate"], 0, "", ""),
+            ],
+        ) as mock_run:
+            proc = saasforge_cli._ensure_service_up("db", {})
+
+        self.assertEqual(proc.returncode, 0)
+        last_cmd = mock_run.call_args_list[-1].args[0]
+        self.assertIn("--force-recreate", last_cmd)
+
     def test_setup_failure_preserves_env_and_never_runs_down_volumes(self):
         invoked_commands = []
 

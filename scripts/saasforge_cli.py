@@ -620,8 +620,33 @@ def _wait_until_service_ready(
     )
 
 
+def _ensure_service_up(
+    service: str,
+    compose_env: dict[str, str],
+) -> subprocess.CompletedProcess[str]:
+    proc = _run(_compose_cmd("up", "-d", service), env=compose_env, check=False)
+    if proc.returncode != 0:
+        return proc
+
+    cid_proc = _run(_compose_cmd("ps", "-q", service), env=compose_env, check=False)
+    cid = cid_proc.stdout.strip().splitlines()[0] if cid_proc.stdout.strip() else ""
+    if cid:
+        net_proc = _run(
+            ["docker", "inspect", cid, "--format", "{{len .NetworkSettings.Networks}}"],
+            env=compose_env,
+            check=False,
+        )
+        if net_proc.returncode == 0 and net_proc.stdout.strip() == "0":
+            return _run(
+                _compose_cmd("up", "-d", "--force-recreate", service),
+                env=compose_env,
+                check=False,
+            )
+    return proc
+
+
 def step_start_postgres(env_values: dict[str, str], compose_env: dict[str, str]) -> None:
-    proc = _run(_compose_cmd("up", "-d", "db"), env=compose_env, check=False)
+    proc = _ensure_service_up("db", compose_env)
     if proc.returncode != 0:
         raise SetupError(
             "Failed to start PostgreSQL container.",
@@ -650,7 +675,7 @@ def step_start_postgres(env_values: dict[str, str], compose_env: dict[str, str])
 
 
 def step_start_redis(compose_env: dict[str, str]) -> None:
-    proc = _run(_compose_cmd("up", "-d", "redis"), env=compose_env, check=False)
+    proc = _ensure_service_up("redis", compose_env)
     if proc.returncode != 0:
         raise SetupError(
             "Failed to start Redis container.",
