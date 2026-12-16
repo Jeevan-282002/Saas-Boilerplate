@@ -130,7 +130,11 @@ async function apiRequest(endpoint, method = 'GET', body = null, requireOrg = tr
   if (CRMState.authToken) {
     headers['Authorization'] = `Bearer ${CRMState.authToken}`;
   }
-  if (requireOrg && CRMState.orgSlug) {
+  if (requireOrg) {
+    if (!CRMState.orgSlug) {
+      openModal('createOrgModal');
+      throw new Error('Please create or select an organization workspace first.');
+    }
     headers['X-Organization'] = CRMState.orgSlug;
   }
 
@@ -289,6 +293,12 @@ async function loadOrganizations() {
   select.innerHTML = '';
 
   if (CRMState.organizations.length === 0) {
+    CRMState.orgSlug = '';
+    localStorage.removeItem('activeOrg');
+    const opt = document.createElement('option');
+    opt.value = '';
+    opt.textContent = 'Create organization...';
+    select.appendChild(opt);
     openModal('createOrgModal');
     return;
   }

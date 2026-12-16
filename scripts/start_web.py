@@ -48,7 +48,7 @@ def main() -> None:
             "--workers",
             workers,
             "--timeout",
-            "60",
+            "120",
             "--graceful-timeout",
             "30",
             "--access-logfile",
