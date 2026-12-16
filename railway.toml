@@ -1,0 +1,8 @@
+[build]
+builder = "DOCKERFILE"
+dockerfilePath = "Dockerfile"
+
+[deploy]
+startCommand = "sh -c 'export DJANGO_ALLOWED_HOSTS=\"${DJANGO_ALLOWED_HOSTS:-${RAILWAY_PUBLIC_DOMAIN:-localhost}}\"; export DJANGO_CACHE_URL=\"${DJANGO_CACHE_URL:-$REDIS_URL}\"; export TENANT_DATABASE_ADMIN_URL=\"${TENANT_DATABASE_ADMIN_URL:-$DATABASE_URL}\"; python manage.py migrate --database default --noinput && python manage.py shell -c \"from apps.subscriptions.models import Plan; Plan.objects.get_or_create(code=\\\"free\\\", defaults={\\\"name\\\": \\\"Free\\\", \\\"price\\\": 0})\" && exec gunicorn config.wsgi:application --bind 0.0.0.0:${PORT:-8000} --workers 3 --timeout 60 --graceful-timeout 30 --access-logfile - --error-logfile -'"
+restartPolicyType = "ON_FAILURE"
+restartPolicyMaxRetries = 5

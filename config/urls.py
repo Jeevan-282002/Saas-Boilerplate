@@ -82,3 +82,12 @@ if "apps.projects" in settings.INSTALLED_APPS:
 
 if "apps.contacts" in settings.INSTALLED_APPS:
     urlpatterns.append(path("api/", include("apps.contacts.urls")))
+
+if "apps.crm" in settings.INSTALLED_APPS:
+    from apps.crm.views import CrmPortalView
+
+    urlpatterns.append(path("crm/", CrmPortalView.as_view(), name="crm-portal"))
+    urlpatterns.append(path("api/crm/", include("apps.crm.urls")))
+
+if "apps.crm_ai" in settings.INSTALLED_APPS:
+    urlpatterns.append(path("api/crm/ai/", include("apps.crm_ai.urls")))

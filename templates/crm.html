@@ -1,0 +1,954 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SaaSForge CRM — Commercial Multi-Tenant CRM</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/css/font-awesome.min.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <script src="/static/js/tailwind.js"></script>
+  <script>
+    if (typeof tailwind === 'undefined') {
+      document.write('<script src="https://cdn.tailwindcss.com"><\/script>');
+    }
+  </script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: { 50: '#eef2ff', 100: '#e0e7ff', 500: '#6366f1', 600: '#4f46e5', 700: '#4338ca' }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    html, body { overflow-x: hidden; max-width: 100vw; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col font-sans antialiased">
+
+  <!-- TOP NAVIGATION -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-2xs">
+    <div class="px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+
+      <!-- Left: Mobile Sidebar Toggle + Brand -->
+      <div class="flex items-center space-x-3 shrink-0">
+        <button type="button" onclick="toggleMobileSidebar()" class="lg:hidden p-2 rounded-lg text-slate-500 hover:bg-slate-100" aria-label="Toggle Menu">
+          <i class="fa-solid fa-bars text-lg"></i>
+        </button>
+        <a href="/crm/" class="flex items-center space-x-2.5">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-brand-600 to-indigo-400 flex items-center justify-center text-white shadow-sm">
+            <i class="fa-solid fa-chart-line"></i>
+          </div>
+          <div>
+            <span class="text-lg font-extrabold tracking-tight text-slate-900">SaaSForge <span class="text-brand-600">CRM</span></span>
+            <p class="text-[11px] text-slate-400 hidden sm:block leading-none">Multi-Tenant Revenue Platform</p>
+          </div>
+        </a>
+        <a href="/" class="hidden md:inline-flex items-center text-xs font-semibold text-slate-500 hover:text-brand-600 bg-slate-100 hover:bg-indigo-50 px-2.5 py-1 rounded-lg transition ml-2">
+          <i class="fa-solid fa-cubes-stacked mr-1.5"></i> TaskFlow
+        </a>
+      </div>
+
+      <!-- Center: Global CRM Search -->
+      <div id="globalSearchWrapper" class="relative flex-1 max-w-md hidden sm:block">
+        <div class="relative">
+          <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400 text-xs"></i>
+          <input type="text" id="globalSearchInput" oninput="handleGlobalSearchInput(this.value)"
+            placeholder="Search contacts, companies, leads, deals..."
+            class="w-full pl-8 pr-3 py-2 bg-slate-100 border border-transparent focus:bg-white focus:border-brand-500 rounded-xl text-xs focus:outline-none transition">
+        </div>
+        <div id="globalSearchDropdown" class="hidden absolute left-0 right-0 mt-1.5 bg-white rounded-xl border border-slate-200 shadow-xl max-h-80 overflow-y-auto z-50"></div>
+      </div>
+
+      <!-- Right: Auth / Org / Role / Quick Create -->
+      <div class="flex items-center space-x-2 sm:space-x-3 shrink-0">
+        <div id="unauthNavButtons" class="flex items-center space-x-2">
+          <button onclick="openAuthModal('login')" class="text-sm font-semibold text-slate-700 hover:text-slate-900 px-3 py-1.5">Sign In</button>
+          <button onclick="openAuthModal('register')" class="text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 px-4 py-1.5 rounded-lg shadow-sm">Get Started</button>
+        </div>
+
+        <div id="authNavControls" class="hidden flex items-center space-x-2 sm:space-x-3">
+          <!-- Org Switcher -->
+          <div class="flex items-center space-x-1.5 bg-slate-100 py-1.5 px-2.5 rounded-lg border border-slate-200">
+            <i class="fa-solid fa-building text-slate-500 text-xs"></i>
+            <select id="activeOrgSelect" onchange="switchOrganization(this.value)" class="bg-transparent text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none cursor-pointer max-w-[110px] sm:max-w-[160px] truncate"></select>
+            <button onclick="openModal('createOrgModal')" title="New Organization" class="text-brand-600 hover:text-brand-700">
+              <i class="fa-solid fa-circle-plus"></i>
+            </button>
+          </div>
+
+          <!-- Role Badge -->
+          <span class="hidden md:inline-flex items-center text-[11px] font-bold px-2.5 py-1 rounded-full bg-slate-200 text-slate-700">
+            <i class="fa-solid fa-shield-halved mr-1"></i><span id="userRoleText">MEMBER</span>
+          </span>
+
+          <!-- User & Logout -->
+          <div class="flex items-center space-x-2 pl-1 border-l border-slate-200">
+            <span id="navUsername" class="hidden sm:inline text-xs font-semibold text-slate-700">user</span>
+            <button onclick="logoutCrm()" title="Sign Out" class="p-1.5 text-slate-400 hover:text-rose-600 transition">
+              <i class="fa-solid fa-right-from-bracket"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </header>
+
+  <!-- UNAUTHENTICATED HERO -->
+  <main id="unauthHero" class="flex-1 flex items-center justify-center p-6">
+    <div class="max-w-3xl w-full bg-white rounded-3xl p-8 sm:p-12 text-center border border-slate-200 shadow-sm">
+      <div class="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-indigo-50 text-brand-600 text-3xl mb-5">
+        <i class="fa-solid fa-briefcase"></i>
+      </div>
+      <h1 class="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">Commercial Multi-Tenant CRM on SaaSForge</h1>
+      <p class="mt-4 text-base text-slate-600 max-w-2xl mx-auto">
+        Manage contacts, B2B accounts, lead scoring &amp; conversion, drag-and-drop deal pipelines, follow-up activities, custom fields, and live analytics — isolated per organization database.
+      </p>
+      <div class="mt-8 flex flex-wrap justify-center gap-3">
+        <button onclick="openAuthModal('register')" class="bg-brand-600 text-white font-semibold px-6 py-3 rounded-xl hover:bg-brand-700 shadow-md shadow-indigo-100">
+          Create Free Workspace
+        </button>
+        <button onclick="openAuthModal('login')" class="bg-white text-slate-700 border border-slate-300 font-semibold px-6 py-3 rounded-xl hover:bg-slate-50">
+          Sign In
+        </button>
+      </div>
+    </div>
+  </main>
+
+  <!-- AUTHENTICATED CRM WORKSPACE -->
+  <div id="crmWorkspace" class="hidden flex-1 flex relative">
+
+    <!-- Mobile Sidebar Backdrop -->
+    <div id="sidebarBackdrop" onclick="toggleMobileSidebar(false)" class="hidden fixed inset-0 bg-slate-900/40 z-30 lg:hidden"></div>
+
+    <!-- LEFT SIDEBAR -->
+    <aside id="crmSidebar" class="fixed lg:static inset-y-0 left-0 z-40 w-64 bg-white border-r border-slate-200 flex flex-col justify-between p-4 transform -translate-x-full lg:translate-x-0 transition-transform duration-200 pt-20 lg:pt-4">
+      <nav class="space-y-6">
+        <div>
+          <p class="px-3 text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">Core CRM</p>
+          <div class="space-y-1">
+            <button id="nav-dashboard" onclick="switchSection('dashboard')" class="w-full flex items-center space-x-3 px-3 py-2.5 rounded-xl text-sm font-semibold">
+              <i class="fa-solid fa-gauge-high w-4"></i><span>Dashboard</span>
+            </button>
+            <button id="nav-contacts" onclick="switchSection('contacts')" class="w-full flex items-center space-x-3 px-3 py-2.5 rounded-xl text-sm font-medium">
+              <i class="fa-solid fa-address-book w-4"></i><span>Contacts</span>
+            </button>
+            <button id="nav-companies" onclick="switchSection('companies')" class="w-full flex items-center space-x-3 px-3 py-2.5 rounded-xl text-sm font-medium">
+              <i class="fa-solid fa-building w-4"></i><span>Companies</span>
+            </button>
+            <button id="nav-leads" onclick="switchSection('leads')" class="w-full flex items-center space-x-3 px-3 py-2.5 rounded-xl text-sm font-medium">
+              <i class="fa-solid fa-bullseye w-4"></i><span>Leads</span>
+            </button>
+            <button id="nav-deals" onclick="switchSection('deals')" class="w-full flex items-center space-x-3 px-3 py-2.5 rounded-xl text-sm font-medium">
+              <i class="fa-solid fa-handshake w-4"></i><span>Deals Pipeline</span>
+            </button>
+            <button id="nav-activities" onclick="switchSection('activities')" class="w-full flex items-center space-x-3 px-3 py-2.5 rounded-xl text-sm font-medium">
+              <i class="fa-solid fa-list-check w-4"></i><span>Activities &amp; Tasks</span>
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <p class="px-3 text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">Analytics</p>
+          <div class="space-y-1">
+            <button id="nav-reports" onclick="switchSection('reports')" class="w-full flex items-center space-x-3 px-3 py-2.5 rounded-xl text-sm font-medium">
+              <i class="fa-solid fa-chart-pie w-4"></i><span>Reports &amp; Insights</span>
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <p class="px-3 text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">AI Intelligence</p>
+          <div class="space-y-1">
+            <button id="nav-ai-dashboard" onclick="switchSection('ai-dashboard')" class="w-full flex items-center space-x-3 px-3 py-2.5 rounded-xl text-sm font-medium">
+              <i class="fa-solid fa-wand-magic-sparkles w-4"></i><span>AI Command Center</span>
+            </button>
+            <button id="nav-ai-agent" onclick="switchSection('ai-agent')" class="w-full flex items-center space-x-3 px-3 py-2.5 rounded-xl text-sm font-medium">
+              <i class="fa-solid fa-user-astronaut w-4"></i><span>AI Sales Agent</span>
+            </button>
+            <button id="nav-ai-meetings" onclick="switchSection('ai-meetings')" class="w-full flex items-center space-x-3 px-3 py-2.5 rounded-xl text-sm font-medium">
+              <i class="fa-solid fa-microphone-lines w-4"></i><span>Meetings &amp; Autopsy</span>
+            </button>
+            <button id="nav-ai-workflows" onclick="switchSection('ai-workflows')" class="w-full flex items-center space-x-3 px-3 py-2.5 rounded-xl text-sm font-medium">
+              <i class="fa-solid fa-diagram-project w-4"></i><span>NL Workflows</span>
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <p class="px-3 text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">Workspace</p>
+          <div class="space-y-1">
+            <button id="nav-team" onclick="switchSection('team')" class="w-full flex items-center space-x-3 px-3 py-2.5 rounded-xl text-sm font-medium">
+              <i class="fa-solid fa-users w-4"></i><span>Team &amp; RBAC</span>
+            </button>
+            <button id="nav-billing" onclick="switchSection('billing')" class="w-full flex items-center space-x-3 px-3 py-2.5 rounded-xl text-sm font-medium">
+              <i class="fa-solid fa-credit-card w-4"></i><span>Plans &amp; Billing</span>
+            </button>
+            <button id="nav-settings" onclick="switchSection('settings')" class="w-full flex items-center space-x-3 px-3 py-2.5 rounded-xl text-sm font-medium">
+              <i class="fa-solid fa-sliders w-4"></i><span>CRM Settings &amp; Audit</span>
+            </button>
+          </div>
+        </div>
+      </nav>
+
+      <div class="pt-4 border-t border-slate-100 text-[11px] text-slate-400 px-2">
+        <a href="/api/docs/" target="_blank" class="hover:text-brand-600 flex items-center space-x-1.5">
+          <i class="fa-solid fa-book"></i><span>OpenAPI Docs</span>
+        </a>
+      </div>
+    </aside>
+
+    <!-- MAIN CONTENT AREA -->
+    <section class="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 space-y-6">
+
+      <div id="viewerReadOnlyBanner" class="hidden bg-amber-50 border border-amber-200 text-amber-800 px-4 py-2.5 rounded-xl text-xs font-medium flex items-center">
+        <i class="fa-solid fa-eye mr-2"></i> You have <strong>Viewer</strong> (read-only) access in this organization. Creation and edits are disabled.
+      </div>
+
+      <!-- ==================== SECTION: DASHBOARD ==================== -->
+      <div id="sec-dashboard" class="space-y-6">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 class="text-2xl font-extrabold text-slate-900">Revenue &amp; CRM Overview</h1>
+            <p class="text-xs text-slate-500">Live tenant database metrics, pipeline forecast, and upcoming follow-ups.</p>
+          </div>
+          <div class="flex items-center space-x-2 crm-write-btn">
+            <button onclick="openContactModal()" class="px-3.5 py-2 text-xs font-semibold bg-white border border-slate-300 rounded-xl hover:bg-slate-50">+ Contact</button>
+            <button onclick="openLeadModal()" class="px-3.5 py-2 text-xs font-semibold bg-white border border-slate-300 rounded-xl hover:bg-slate-50">+ Lead</button>
+            <button onclick="openDealModal()" class="px-3.5 py-2 text-xs font-semibold bg-brand-600 text-white rounded-xl hover:bg-brand-700 shadow-sm">+ New Deal</button>
+          </div>
+        </div>
+
+        <!-- KPI Row -->
+        <div class="grid grid-cols-2 lg:grid-cols-5 gap-4">
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs">
+            <p class="text-[11px] font-bold uppercase text-slate-400">Contacts</p>
+            <h3 id="dashContactsCount" class="text-2xl font-extrabold text-slate-900 mt-1">0</h3>
+          </div>
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs">
+            <p class="text-[11px] font-bold uppercase text-slate-400">Companies</p>
+            <h3 id="dashCompaniesCount" class="text-2xl font-extrabold text-slate-900 mt-1">0</h3>
+          </div>
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs">
+            <p class="text-[11px] font-bold uppercase text-slate-400">Leads <span class="text-emerald-600 font-semibold">(<span id="dashLeadConvRate">0%</span> conv)</span></p>
+            <h3 id="dashLeadsCount" class="text-2xl font-extrabold text-slate-900 mt-1">0</h3>
+          </div>
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs">
+            <p class="text-[11px] font-bold uppercase text-slate-400">Open Pipeline (<span id="dashOpenDealsCount">0</span>)</p>
+            <h3 id="dashPipelineValue" class="text-2xl font-extrabold text-brand-700 mt-1">$0</h3>
+            <p class="text-[11px] text-slate-400">Weighted: <span id="dashWeightedForecast">$0</span></p>
+          </div>
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs col-span-2 lg:col-span-1">
+            <p class="text-[11px] font-bold uppercase text-slate-400">Won Revenue <span class="text-emerald-600">(<span id="dashWinRate">0%</span> win)</span></p>
+            <h3 id="dashWonRevenue" class="text-2xl font-extrabold text-emerald-600 mt-1">$0</h3>
+          </div>
+        </div>
+
+        <!-- Middle Grid: Pipeline Chart & Upcoming Activities -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs space-y-4">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-bold text-slate-900">Sales Pipeline by Stage</h3>
+              <button onclick="switchSection('deals')" class="text-xs font-semibold text-brand-600 hover:underline">Open Kanban &rarr;</button>
+            </div>
+            <div id="dashPipelineChart" class="space-y-3"></div>
+          </div>
+
+          <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-bold text-slate-900">Upcoming Tasks &amp; Activities</h3>
+              <button onclick="switchSection('activities')" class="text-xs font-semibold text-brand-600 hover:underline">View All &rarr;</button>
+            </div>
+            <div id="dashUpcomingList" class="space-y-2"></div>
+          </div>
+        </div>
+
+        <!-- Recent Updates -->
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs">
+          <h3 class="text-sm font-bold text-slate-900 mb-3">Recent Organization Activity</h3>
+          <div id="dashRecentUpdates"></div>
+        </div>
+      </div>
+
+      <!-- ==================== SECTION: CONTACTS ==================== -->
+      <div id="sec-contacts" class="hidden space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 class="text-2xl font-extrabold text-slate-900">Contacts</h1>
+            <p class="text-xs text-slate-500">Manage customer profiles, companies, notes, and communication history.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button onclick="downloadCsvEndpoint('/api/crm/export/contacts/', 'saasforge-contacts.csv').catch(e=>showToast(e.message,'error'))" class="px-3 py-2 text-xs font-semibold bg-white border border-slate-300 rounded-xl hover:bg-slate-50">
+              <i class="fa-solid fa-download mr-1"></i> Export CSV
+            </button>
+            <button onclick="openImportModal('contacts')" class="crm-write-btn px-3 py-2 text-xs font-semibold bg-white border border-slate-300 rounded-xl hover:bg-slate-50">
+              <i class="fa-solid fa-file-import mr-1"></i> Import CSV
+            </button>
+            <button onclick="openContactModal()" class="crm-write-btn px-4 py-2 text-xs font-semibold bg-brand-600 text-white rounded-xl hover:bg-brand-700 shadow-sm">
+              <i class="fa-solid fa-plus mr-1"></i> New Contact
+            </button>
+          </div>
+        </div>
+
+        <div class="bg-white p-3.5 rounded-2xl border border-slate-200 flex flex-wrap items-center gap-3">
+          <input type="text" id="contactsSearchInput" oninput="loadContacts(1)" placeholder="Filter by name, email, company..." class="flex-1 min-w-[200px] px-3 py-2 border border-slate-200 rounded-xl text-xs">
+          <select id="contactsStageFilter" onchange="loadContacts(1)" class="px-3 py-2 border border-slate-200 rounded-xl text-xs bg-slate-50">
+            <option value="">All Lifecycle Stages</option>
+            <option value="subscriber">Subscriber</option>
+            <option value="lead">Lead</option>
+            <option value="opportunity">Opportunity</option>
+            <option value="customer">Customer</option>
+            <option value="evangelist">Evangelist</option>
+          </select>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 overflow-x-auto shadow-2xs">
+          <table class="w-full text-left text-sm">
+            <thead class="bg-slate-50 text-slate-500 text-[11px] uppercase font-bold border-b border-slate-200">
+              <tr>
+                <th class="px-5 py-3">Name &amp; Title</th>
+                <th class="px-5 py-3">Email</th>
+                <th class="px-5 py-3">Company</th>
+                <th class="px-5 py-3">Stage</th>
+                <th class="px-5 py-3">Phone</th>
+                <th class="px-5 py-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="contactsTableBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+          <div id="contactsPagination" class="px-5 py-3 border-t border-slate-100 flex items-center justify-between"></div>
+        </div>
+      </div>
+
+      <!-- ==================== SECTION: COMPANIES ==================== -->
+      <div id="sec-companies" class="hidden space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 class="text-2xl font-extrabold text-slate-900">Companies</h1>
+            <p class="text-xs text-slate-500">B2B organization profiles, revenue, and associated contacts.</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="downloadCsvEndpoint('/api/crm/export/companies/', 'saasforge-companies.csv').catch(e=>showToast(e.message,'error'))" class="px-3 py-2 text-xs font-semibold bg-white border border-slate-300 rounded-xl hover:bg-slate-50">
+              <i class="fa-solid fa-download mr-1"></i> Export CSV
+            </button>
+            <button onclick="openCompanyModal()" class="crm-write-btn px-4 py-2 text-xs font-semibold bg-brand-600 text-white rounded-xl hover:bg-brand-700 shadow-sm">
+              <i class="fa-solid fa-plus mr-1"></i> New Company
+            </button>
+          </div>
+        </div>
+
+        <div class="bg-white p-3.5 rounded-2xl border border-slate-200 flex flex-wrap items-center gap-3">
+          <input type="text" id="companiesSearchInput" oninput="loadCompanies(1)" placeholder="Search company name, domain, industry..." class="flex-1 min-w-[200px] px-3 py-2 border border-slate-200 rounded-xl text-xs">
+          <select id="companiesSizeFilter" onchange="loadCompanies(1)" class="px-3 py-2 border border-slate-200 rounded-xl text-xs bg-slate-50">
+            <option value="">All Sizes</option>
+            <option value="1-10">1-10</option>
+            <option value="11-50">11-50</option>
+            <option value="51-200">51-200</option>
+            <option value="201-500">201-500</option>
+            <option value="500+">500+</option>
+          </select>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 overflow-x-auto shadow-2xs">
+          <table class="w-full text-left text-sm">
+            <thead class="bg-slate-50 text-slate-500 text-[11px] uppercase font-bold border-b border-slate-200">
+              <tr>
+                <th class="px-5 py-3">Company &amp; Domain</th>
+                <th class="px-5 py-3">Industry</th>
+                <th class="px-5 py-3">Size</th>
+                <th class="px-5 py-3">Annual Revenue</th>
+                <th class="px-5 py-3">Contacts</th>
+                <th class="px-5 py-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="companiesTableBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+          <div id="companiesPagination" class="px-5 py-3 border-t border-slate-100 flex items-center justify-between"></div>
+        </div>
+      </div>
+
+      <!-- ==================== SECTION: LEADS ==================== -->
+      <div id="sec-leads" class="hidden space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 class="text-2xl font-extrabold text-slate-900">Leads</h1>
+            <p class="text-xs text-slate-500">Qualify, score, and atomically convert leads into Contacts, Companies, and Deals.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button onclick="downloadCsvEndpoint('/api/crm/export/leads/', 'saasforge-leads.csv').catch(e=>showToast(e.message,'error'))" class="px-3 py-2 text-xs font-semibold bg-white border border-slate-300 rounded-xl hover:bg-slate-50">
+              <i class="fa-solid fa-download mr-1"></i> Export CSV
+            </button>
+            <button onclick="openImportModal('leads')" class="crm-write-btn px-3 py-2 text-xs font-semibold bg-white border border-slate-300 rounded-xl hover:bg-slate-50">
+              <i class="fa-solid fa-file-import mr-1"></i> Import CSV
+            </button>
+            <button onclick="openLeadModal()" class="crm-write-btn px-4 py-2 text-xs font-semibold bg-brand-600 text-white rounded-xl hover:bg-brand-700 shadow-sm">
+              <i class="fa-solid fa-plus mr-1"></i> New Lead
+            </button>
+          </div>
+        </div>
+
+        <div class="bg-white p-3.5 rounded-2xl border border-slate-200 flex flex-wrap items-center gap-3">
+          <input type="text" id="leadsSearchInput" oninput="loadLeads(1)" placeholder="Search leads by name, email, company..." class="flex-1 min-w-[200px] px-3 py-2 border border-slate-200 rounded-xl text-xs">
+          <select id="leadsStatusFilter" onchange="loadLeads(1)" class="px-3 py-2 border border-slate-200 rounded-xl text-xs bg-slate-50">
+            <option value="">All Statuses</option>
+            <option value="new">New</option>
+            <option value="contacted">Contacted</option>
+            <option value="qualified">Qualified</option>
+            <option value="unqualified">Unqualified</option>
+            <option value="converted">Converted</option>
+            <option value="lost">Lost</option>
+          </select>
+          <select id="leadsSourceFilter" onchange="loadLeads(1)" class="px-3 py-2 border border-slate-200 rounded-xl text-xs bg-slate-50">
+            <option value="">All Sources</option>
+            <option value="website">Website</option>
+            <option value="referral">Referral</option>
+            <option value="outbound">Outbound</option>
+            <option value="social">Social</option>
+            <option value="event">Event</option>
+            <option value="partner">Partner</option>
+          </select>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 overflow-x-auto shadow-2xs">
+          <table class="w-full text-left text-sm">
+            <thead class="bg-slate-50 text-slate-500 text-[11px] uppercase font-bold border-b border-slate-200">
+              <tr>
+                <th class="px-5 py-3">Lead &amp; Company</th>
+                <th class="px-5 py-3">Status</th>
+                <th class="px-5 py-3">Source</th>
+                <th class="px-5 py-3">Lead Score</th>
+                <th class="px-5 py-3">Est. Value</th>
+                <th class="px-5 py-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="leadsTableBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+          <div id="leadsPagination" class="px-5 py-3 border-t border-slate-100 flex items-center justify-between"></div>
+        </div>
+      </div>
+
+      <!-- ==================== SECTION: DEALS PIPELINE ==================== -->
+      <div id="sec-deals" class="hidden space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 class="text-2xl font-extrabold text-slate-900">Deals &amp; Sales Pipeline</h1>
+            <p class="text-xs text-slate-500">
+              Open: <strong id="kanbanOpenTotal">$0</strong> · Weighted: <strong id="kanbanWeightedTotal">$0</strong> · Won: <strong id="kanbanWonTotal" class="text-emerald-600">$0</strong>
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <input type="text" id="dealsSearchInput" oninput="loadDeals()" placeholder="Filter deals..." class="px-3 py-1.5 bg-white border border-slate-300 rounded-xl text-xs">
+            <div class="flex bg-slate-100 p-0.5 rounded-lg border border-slate-200">
+              <button id="btnDealsKanban" onclick="toggleDealsViewMode('kanban')" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-brand-600 text-white">Kanban</button>
+              <button id="btnDealsTable" onclick="toggleDealsViewMode('table')" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-100 text-slate-700">List</button>
+            </div>
+            <button onclick="downloadCsvEndpoint('/api/crm/export/deals/', 'saasforge-deals.csv').catch(e=>showToast(e.message,'error'))" class="px-3 py-2 text-xs font-semibold bg-white border border-slate-300 rounded-xl hover:bg-slate-50">
+              <i class="fa-solid fa-download mr-1"></i> CSV
+            </button>
+            <button onclick="openDealModal()" class="crm-write-btn px-4 py-2 text-xs font-semibold bg-brand-600 text-white rounded-xl hover:bg-brand-700 shadow-sm">
+              <i class="fa-solid fa-plus mr-1"></i> New Deal
+            </button>
+          </div>
+        </div>
+
+        <div id="dealsKanbanContainer" class="flex gap-4 overflow-x-auto pb-4"></div>
+
+        <div id="dealsTableContainer" class="hidden bg-white rounded-2xl border border-slate-200 overflow-x-auto shadow-2xs">
+          <table class="w-full text-left text-sm">
+            <thead class="bg-slate-50 text-slate-500 text-[11px] uppercase font-bold border-b border-slate-200">
+              <tr>
+                <th class="px-5 py-3">Deal Title</th>
+                <th class="px-5 py-3">Company</th>
+                <th class="px-5 py-3">Stage</th>
+                <th class="px-5 py-3">Amount</th>
+                <th class="px-5 py-3">Expected Close</th>
+                <th class="px-5 py-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="dealsTableBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- ==================== SECTION: ACTIVITIES & TASKS ==================== -->
+      <div id="sec-activities" class="hidden space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 class="text-2xl font-extrabold text-slate-900">Activities &amp; Follow-up Tasks</h1>
+            <p class="text-xs text-slate-500">Track calls, meetings, emails, and automated Celery reminder tasks.</p>
+          </div>
+          <div class="flex items-center gap-2 crm-write-btn">
+            <button onclick="openActivityModal()" class="px-3.5 py-2 text-xs font-semibold bg-white border border-slate-300 rounded-xl hover:bg-slate-50">+ Log Activity</button>
+            <button onclick="openCrmTaskModal()" class="px-4 py-2 text-xs font-semibold bg-brand-600 text-white rounded-xl hover:bg-brand-700 shadow-sm">+ New Task</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div class="bg-slate-100/70 p-4 rounded-2xl border border-slate-200 space-y-3">
+            <h3 class="text-sm font-bold text-slate-900">Recent &amp; Scheduled Activities</h3>
+            <div id="activitiesListContainer" class="space-y-2.5"></div>
+          </div>
+          <div class="bg-slate-100/70 p-4 rounded-2xl border border-slate-200 space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-bold text-slate-900">CRM Follow-Up Tasks</h3>
+              <select id="crmTaskFilter" onchange="loadActivitiesAndTasks()" class="text-xs bg-white border border-slate-200 rounded-lg px-2.5 py-1">
+                <option value="all">All Tasks</option>
+                <option value="open">Open</option>
+                <option value="overdue">Overdue</option>
+                <option value="completed">Completed</option>
+              </select>
+            </div>
+            <div id="tasksListContainer" class="space-y-2.5"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== SECTION: REPORTS (Prompt 8 expands) ==================== -->
+      <div id="sec-reports" class="hidden space-y-6">
+        <div id="reportsDynamicRoot" class="bg-white p-6 rounded-2xl border border-slate-200 text-xs text-slate-500">Loading reports...</div>
+      </div>
+
+      <!-- ==================== SECTION: TEAM & RBAC (Prompt 8 expands) ==================== -->
+      <div id="sec-team" class="hidden space-y-6">
+        <div id="teamDynamicRoot" class="bg-white p-6 rounded-2xl border border-slate-200 text-xs text-slate-500">Loading team workspace...</div>
+      </div>
+
+      <!-- ==================== SECTION: PLANS & BILLING (Prompt 8 expands) ==================== -->
+      <div id="sec-billing" class="hidden space-y-6">
+        <div id="billingDynamicRoot" class="bg-white p-6 rounded-2xl border border-slate-200 text-xs text-slate-500">Loading plans &amp; quotas...</div>
+      </div>
+
+      <!-- ==================== SECTION: SETTINGS & AUDIT (Prompt 8 expands) ==================== -->
+      <div id="sec-settings" class="hidden space-y-6">
+        <div id="settingsDynamicRoot" class="bg-white p-6 rounded-2xl border border-slate-200 text-xs text-slate-500">Loading CRM configuration...</div>
+      </div>
+
+      <!-- ==================== AI INTELLIGENCE SECTIONS ==================== -->
+      <div id="sec-ai-dashboard" class="hidden space-y-6">
+        <div id="aiDashboardRoot" class="space-y-6"></div>
+      </div>
+      <div id="sec-ai-agent" class="hidden space-y-6">
+        <div id="aiAgentRoot" class="space-y-6"></div>
+      </div>
+      <div id="sec-ai-meetings" class="hidden space-y-6">
+        <div id="aiMeetingsRoot" class="space-y-6"></div>
+      </div>
+      <div id="sec-ai-workflows" class="hidden space-y-6">
+        <div id="aiWorkflowsRoot" class="space-y-6"></div>
+      </div>
+
+    </section>
+  </div>
+
+  <!-- ==================== SLIDE-OVER DETAIL DRAWER ==================== -->
+  <div id="entityDetailDrawer" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex justify-end">
+    <div class="bg-white w-full max-w-lg h-full shadow-2xl border-l border-slate-200 flex flex-col">
+      <div class="p-5 border-b border-slate-200 flex items-start justify-between">
+        <div>
+          <h3 id="drawerTitle" class="text-lg font-extrabold text-slate-900">Detail</h3>
+          <p id="drawerSubtitle" class="text-xs text-slate-400"></p>
+        </div>
+        <button onclick="closeEntityDrawer()" class="p-1.5 text-slate-400 hover:text-slate-700"><i class="fa-solid fa-xmark text-lg"></i></button>
+      </div>
+      <div id="drawerContentBody" class="p-5 overflow-y-auto flex-1 space-y-4"></div>
+    </div>
+  </div>
+
+  <!-- ==================== MODALS ==================== -->
+
+  <!-- AUTH MODAL -->
+  <div id="authModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200">
+      <div class="flex justify-between items-center mb-4">
+        <h3 id="authModalTitle" class="text-lg font-bold text-slate-900">Sign In</h3>
+        <button onclick="closeModal('authModal')" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <form id="loginForm" onsubmit="handleCrmLogin(event)" class="space-y-4">
+        <div>
+          <label class="block text-xs font-semibold uppercase text-slate-500 mb-1">Username</label>
+          <input type="text" id="loginUsername" required class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold uppercase text-slate-500 mb-1">Password</label>
+          <input type="password" id="loginPassword" required class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+        </div>
+        <button type="submit" class="w-full bg-brand-600 hover:bg-brand-700 text-white font-semibold py-2.5 rounded-lg text-sm">Sign In</button>
+        <p class="text-xs text-center text-slate-500">New here? <a href="#" onclick="openAuthModal('register'); return false;" class="text-brand-600 font-bold">Create account</a></p>
+      </form>
+      <form id="registerForm" onsubmit="handleCrmRegister(event)" class="hidden space-y-4">
+        <div>
+          <label class="block text-xs font-semibold uppercase text-slate-500 mb-1">Username</label>
+          <input type="text" id="regUsername" required class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold uppercase text-slate-500 mb-1">Email</label>
+          <input type="email" id="regEmail" required class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold uppercase text-slate-500 mb-1">Password (min 8 chars)</label>
+          <input type="password" id="regPassword" required minlength="8" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+        </div>
+        <button type="submit" class="w-full bg-brand-600 hover:bg-brand-700 text-white font-semibold py-2.5 rounded-lg text-sm">Create Account</button>
+        <p class="text-xs text-center text-slate-500">Already registered? <a href="#" onclick="openAuthModal('login'); return false;" class="text-brand-600 font-bold">Sign In</a></p>
+      </form>
+    </div>
+  </div>
+
+  <!-- CREATE ORGANIZATION MODAL -->
+  <div id="createOrgModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200">
+      <div class="flex justify-between items-center mb-4">
+        <h3 class="text-lg font-bold text-slate-900">Create Organization Workspace</h3>
+        <button onclick="closeModal('createOrgModal')" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <form onsubmit="handleCreateOrganization(event)" class="space-y-4">
+        <div>
+          <label class="block text-xs font-semibold uppercase text-slate-500 mb-1">Organization Name</label>
+          <input type="text" id="newOrgName" placeholder="e.g. Acme Global" required class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+          <p class="text-[11px] text-slate-400 mt-1">Automatically provisions an isolated PostgreSQL tenant database for your CRM.</p>
+        </div>
+        <div class="flex justify-end space-x-2">
+          <button type="button" onclick="closeModal('createOrgModal')" class="px-4 py-2 border rounded-lg text-sm text-slate-600">Cancel</button>
+          <button type="submit" id="btnSubmitOrg" class="px-4 py-2 bg-brand-600 text-white font-semibold rounded-lg text-sm">Provision Organization</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- CONTACT MODAL -->
+  <div id="contactModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl border border-slate-200 max-h-[90vh] overflow-y-auto">
+      <div class="flex justify-between items-center mb-4">
+        <h3 id="contactModalTitle" class="text-lg font-bold text-slate-900">New Contact</h3>
+        <button onclick="closeModal('contactModal')" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <form id="contactForm" onsubmit="handleSaveContact(event)" class="space-y-3">
+        <input type="hidden" id="contactEditId">
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="block text-xs font-semibold text-slate-500 mb-1">First Name *</label><input id="contactFirstName" required class="w-full px-3 py-2 border rounded-lg text-sm"></div>
+          <div><label class="block text-xs font-semibold text-slate-500 mb-1">Last Name</label><input id="contactLastName" class="w-full px-3 py-2 border rounded-lg text-sm"></div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="block text-xs font-semibold text-slate-500 mb-1">Email</label><input type="email" id="contactEmail" class="w-full px-3 py-2 border rounded-lg text-sm"></div>
+          <div><label class="block text-xs font-semibold text-slate-500 mb-1">Phone</label><input id="contactPhone" class="w-full px-3 py-2 border rounded-lg text-sm"></div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="block text-xs font-semibold text-slate-500 mb-1">Company</label><select id="contactCompanySelect" class="w-full px-3 py-2 border rounded-lg text-sm"></select></div>
+          <div><label class="block text-xs font-semibold text-slate-500 mb-1">Job Title</label><input id="contactJobTitle" class="w-full px-3 py-2 border rounded-lg text-sm"></div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 mb-1">Lifecycle Stage</label>
+            <select id="contactLifecycle" class="w-full px-3 py-2 border rounded-lg text-sm">
+              <option value="lead">Lead</option><option value="subscriber">Subscriber</option><option value="opportunity">Opportunity</option><option value="customer">Customer</option><option value="evangelist">Evangelist</option>
+            </select>
+          </div>
+          <div><label class="block text-xs font-semibold text-slate-500 mb-1">Lead Source</label><input id="contactLeadSource" placeholder="website, referral..." class="w-full px-3 py-2 border rounded-lg text-sm"></div>
+        </div>
+        <div id="contactCustomFieldsContainer" class="hidden"></div>
+        <div class="flex justify-end space-x-2 pt-3">
+          <button type="button" onclick="closeModal('contactModal')" class="px-4 py-2 border rounded-lg text-sm text-slate-600">Cancel</button>
+          <button type="submit" class="px-4 py-2 bg-brand-600 text-white font-semibold rounded-lg text-sm">Save Contact</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- COMPANY MODAL -->
+  <div id="companyModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl border border-slate-200 max-h-[90vh] overflow-y-auto">
+      <div class="flex justify-between items-center mb-4">
+        <h3 id="companyModalTitle" class="text-lg font-bold text-slate-900">New Company</h3>
+        <button onclick="closeModal('companyModal')" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <form id="companyForm" onsubmit="handleSaveCompany(event)" class="space-y-3">
+        <input type="hidden" id="companyEditId">
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="block text-xs font-semibold text-slate-500 mb-1">Company Name *</label><input id="companyName" required class="w-full px-3 py-2 border rounded-lg text-sm"></div>
+          <div><label class="block text-xs font-semibold text-slate-500 mb-1">Domain</label><input id="companyDomain" placeholder="acme.com" class="w-full px-3 py-2 border rounded-lg text-sm"></div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="block text-xs font-semibold text-slate-500 mb-1">Industry</label><input id="companyIndustry" placeholder="SaaS, FinTech..." class="w-full px-3 py-2 border rounded-lg text-sm"></div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 mb-1">Size</label>
+            <select id="companySize" class="w-full px-3 py-2 border rounded-lg text-sm">
+              <option value="">Unspecified</option><option value="1-10">1-10</option><option value="11-50">11-50</option><option value="51-200">51-200</option><option value="201-500">201-500</option><option value="500+">500+</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="block text-xs font-semibold text-slate-500 mb-1">Annual Revenue</label><input type="number" step="0.01" id="companyRevenue" class="w-full px-3 py-2 border rounded-lg text-sm"></div>
+          <div><label class="block text-xs font-semibold text-slate-500 mb-1">Phone</label><input id="companyPhone" class="w-full px-3 py-2 border rounded-lg text-sm"></div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="block text-xs font-semibold text-slate-500 mb-1">City</label><input id="companyCity" class="w-full px-3 py-2 border rounded-lg text-sm"></div>
+          <div><label class="block text-xs font-semibold text-slate-500 mb-1">Country</label><input id="companyCountry" class="w-full px-3 py-2 border rounded-lg text-sm"></div>
+        </div>
+        <div id="companyCustomFieldsContainer" class="hidden"></div>
+        <div class="flex justify-end space-x-2 pt-3">
+          <button type="button" onclick="closeModal('companyModal')" class="px-4 py-2 border rounded-lg text-sm text-slate-600">Cancel</button>
+          <button type="submit" class="px-4 py-2 bg-brand-600 text-white font-semibold rounded-lg text-sm">Save Company</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- LEAD MODAL -->
+  <div id="leadModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl border border-slate-200 max-h-[90vh] overflow-y-auto">
+      <div class="flex justify-between items-center mb-4">
+        <h3 id="leadModalTitle" class="text-lg font-bold text-slate-900">New Lead</h3>
+        <button onclick="closeModal('leadModal')" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <form id="leadForm" onsubmit="handleSaveLead(event)" class="space-y-3">
+        <input type="hidden" id="leadEditId">
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="block text-xs font-semibold text-slate-500 mb-1">First Name *</label><input id="leadFirstName" required class="w-full px-3 py-2 border rounded-lg text-sm"></div>
+          <div><label class="block text-xs font-semibold text-slate-500 mb-1">Last Name</label><input id="leadLastName" class="w-full px-3 py-2 border rounded-lg text-sm"></div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="block text-xs font-semibold text-slate-500 mb-1">Email</label><input type="email" id="leadEmail" class="w-full px-3 py-2 border rounded-lg text-sm"></div>
+          <div><label class="block text-xs font-semibold text-slate-500 mb-1">Phone</label><input id="leadPhone" class="w-full px-3 py-2 border rounded-lg text-sm"></div>
+        </div>
+        <div><label class="block text-xs font-semibold text-slate-500 mb-1">Company Name</label><input id="leadCompanyName" class="w-full px-3 py-2 border rounded-lg text-sm"></div>
+        <div class="grid grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 mb-1">Status</label>
+            <select id="leadStatus" class="w-full px-3 py-2 border rounded-lg text-sm">
+              <option value="new">New</option><option value="contacted">Contacted</option><option value="qualified">Qualified</option><option value="unqualified">Unqualified</option><option value="lost">Lost</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 mb-1">Source</label>
+            <select id="leadSource" class="w-full px-3 py-2 border rounded-lg text-sm">
+              <option value="website">Website</option><option value="referral">Referral</option><option value="outbound">Outbound</option><option value="social">Social</option><option value="event">Event</option><option value="partner">Partner</option><option value="other">Other</option>
+            </select>
+          </div>
+          <div><label class="block text-xs font-semibold text-slate-500 mb-1">Score (0-100)</label><input type="number" min="0" max="100" id="leadScore" value="50" class="w-full px-3 py-2 border rounded-lg text-sm"></div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="block text-xs font-semibold text-slate-500 mb-1">Estimated Value</label><input type="number" step="0.01" id="leadEstValue" class="w-full px-3 py-2 border rounded-lg text-sm"></div>
+          <div><label class="block text-xs font-semibold text-slate-500 mb-1">Assignee</label><select id="leadAssignedTo" class="w-full px-3 py-2 border rounded-lg text-sm"></select></div>
+        </div>
+        <div id="leadCustomFieldsContainer" class="hidden"></div>
+        <div class="flex justify-end space-x-2 pt-3">
+          <button type="button" onclick="closeModal('leadModal')" class="px-4 py-2 border rounded-lg text-sm text-slate-600">Cancel</button>
+          <button type="submit" class="px-4 py-2 bg-brand-600 text-white font-semibold rounded-lg text-sm">Save Lead</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- CONVERT LEAD MODAL -->
+  <div id="convertLeadModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200">
+      <div class="flex justify-between items-center mb-2">
+        <h3 class="text-lg font-bold text-slate-900">Convert Lead</h3>
+        <button onclick="closeModal('convertLeadModal')" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <p id="convertLeadSubtitle" class="text-xs text-slate-500 mb-4"></p>
+      <form onsubmit="handleConvertLead(event)" class="space-y-3">
+        <input type="hidden" id="convertLeadId">
+        <label class="flex items-center space-x-2 text-xs font-semibold text-slate-700">
+          <input type="checkbox" id="convertCreateCompany" checked> <span>Create/Match Company from lead profile</span>
+        </label>
+        <div>
+          <label class="block text-xs font-semibold text-slate-500 mb-1">Or Link Existing Company</label>
+          <select id="convertExistingCompany" class="w-full px-3 py-2 border rounded-lg text-sm"></select>
+        </div>
+        <div class="pt-2 border-t border-slate-100 space-y-2">
+          <label class="flex items-center space-x-2 text-xs font-semibold text-slate-700">
+            <input type="checkbox" id="convertCreateDeal" checked> <span>Also create Deal in Pipeline</span>
+          </label>
+          <div><label class="block text-xs font-semibold text-slate-500 mb-1">Deal Title</label><input id="convertDealTitle" class="w-full px-3 py-2 border rounded-lg text-sm"></div>
+          <div class="grid grid-cols-2 gap-3">
+            <div><label class="block text-xs font-semibold text-slate-500 mb-1">Amount</label><input type="number" step="0.01" id="convertDealAmount" class="w-full px-3 py-2 border rounded-lg text-sm"></div>
+            <div><label class="block text-xs font-semibold text-slate-500 mb-1">Stage</label><select id="convertDealStage" class="w-full px-3 py-2 border rounded-lg text-sm"></select></div>
+          </div>
+        </div>
+        <div class="flex justify-end space-x-2 pt-3">
+          <button type="button" onclick="closeModal('convertLeadModal')" class="px-4 py-2 border rounded-lg text-sm text-slate-600">Cancel</button>
+          <button type="submit" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-lg text-sm">Convert Lead</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- DEAL MODAL -->
+  <div id="dealModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl border border-slate-200 max-h-[90vh] overflow-y-auto">
+      <div class="flex justify-between items-center mb-4">
+        <h3 id="dealModalTitle" class="text-lg font-bold text-slate-900">New Deal</h3>
+        <button onclick="closeModal('dealModal')" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <form id="dealForm" onsubmit="handleSaveDeal(event)" class="space-y-3">
+        <input type="hidden" id="dealEditId">
+        <div><label class="block text-xs font-semibold text-slate-500 mb-1">Deal Title *</label><input id="dealTitleInput" required class="w-full px-3 py-2 border rounded-lg text-sm"></div>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="block text-xs font-semibold text-slate-500 mb-1">Amount *</label><input type="number" step="0.01" min="0" id="dealAmountInput" required value="5000" class="w-full px-3 py-2 border rounded-lg text-sm"></div>
+          <div><label class="block text-xs font-semibold text-slate-500 mb-1">Pipeline Stage *</label><select id="dealStageSelect" required class="w-full px-3 py-2 border rounded-lg text-sm"></select></div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="block text-xs font-semibold text-slate-500 mb-1">Company</label><select id="dealCompanySelect" class="w-full px-3 py-2 border rounded-lg text-sm"></select></div>
+          <div><label class="block text-xs font-semibold text-slate-500 mb-1">Primary Contact</label><select id="dealContactSelect" class="w-full px-3 py-2 border rounded-lg text-sm"></select></div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="block text-xs font-semibold text-slate-500 mb-1">Expected Close Date</label><input type="date" id="dealExpectedClose" class="w-full px-3 py-2 border rounded-lg text-sm"></div>
+          <div><label class="block text-xs font-semibold text-slate-500 mb-1">Assignee</label><select id="dealAssignedTo" class="w-full px-3 py-2 border rounded-lg text-sm"></select></div>
+        </div>
+        <div id="dealCustomFieldsContainer" class="hidden"></div>
+        <div class="flex justify-end space-x-2 pt-3">
+          <button type="button" onclick="closeModal('dealModal')" class="px-4 py-2 border rounded-lg text-sm text-slate-600">Cancel</button>
+          <button type="submit" class="px-4 py-2 bg-brand-600 text-white font-semibold rounded-lg text-sm">Save Deal</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- LOST REASON MODAL -->
+  <div id="lostReasonModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-xl border border-slate-200">
+      <h3 class="text-base font-bold text-slate-900 mb-2">Mark Deal Closed Lost</h3>
+      <form onsubmit="handleConfirmLostMove(event)" class="space-y-3">
+        <input id="lostReasonInput" placeholder="Optional reason (e.g. Budget, Competitor)..." class="w-full px-3 py-2 border rounded-lg text-sm">
+        <div class="flex justify-end space-x-2">
+          <button type="button" onclick="closeModal('lostReasonModal'); loadDeals();" class="px-3 py-1.5 border rounded-lg text-xs">Cancel</button>
+          <button type="submit" class="px-4 py-1.5 bg-rose-600 text-white font-semibold rounded-lg text-xs">Confirm Lost</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- LOG ACTIVITY MODAL -->
+  <div id="activityModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200">
+      <div class="flex justify-between items-center mb-4">
+        <h3 class="text-lg font-bold text-slate-900">Log Activity</h3>
+        <button onclick="closeModal('activityModal')" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <form id="activityForm" onsubmit="handleSaveActivity(event)" class="space-y-3">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 mb-1">Type</label>
+            <select id="actType" class="w-full px-3 py-2 border rounded-lg text-sm">
+              <option value="call">Call</option><option value="meeting">Meeting</option><option value="email">Email</option><option value="follow_up">Follow-up</option><option value="demo">Demo</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 mb-1">Status</label>
+            <select id="actStatus" class="w-full px-3 py-2 border rounded-lg text-sm">
+              <option value="completed">Completed</option><option value="scheduled">Scheduled</option>
+            </select>
+          </div>
+        </div>
+        <div><label class="block text-xs font-semibold text-slate-500 mb-1">Subject *</label><input id="actSubject" required class="w-full px-3 py-2 border rounded-lg text-sm"></div>
+        <div><label class="block text-xs font-semibold text-slate-500 mb-1">Contact *</label><select id="actContactSelect" required class="w-full px-3 py-2 border rounded-lg text-sm"></select></div>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="block text-xs font-semibold text-slate-500 mb-1">Scheduled At</label><input type="datetime-local" id="actScheduledAt" class="w-full px-3 py-2 border rounded-lg text-sm"></div>
+          <div><label class="block text-xs font-semibold text-slate-500 mb-1">Assignee</label><select id="actAssignedTo" class="w-full px-3 py-2 border rounded-lg text-sm"></select></div>
+        </div>
+        <div><label class="block text-xs font-semibold text-slate-500 mb-1">Notes</label><textarea id="actDescription" rows="2" class="w-full px-3 py-2 border rounded-lg text-sm"></textarea></div>
+        <div class="flex justify-end space-x-2 pt-2">
+          <button type="button" onclick="closeModal('activityModal')" class="px-4 py-2 border rounded-lg text-sm text-slate-600">Cancel</button>
+          <button type="submit" class="px-4 py-2 bg-brand-600 text-white font-semibold rounded-lg text-sm">Save Activity</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- CRM TASK MODAL -->
+  <div id="crmTaskModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200">
+      <div class="flex justify-between items-center mb-4">
+        <h3 class="text-lg font-bold text-slate-900">New Follow-Up Task</h3>
+        <button onclick="closeModal('crmTaskModal')" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <form id="crmTaskForm" onsubmit="handleSaveCrmTask(event)" class="space-y-3">
+        <div><label class="block text-xs font-semibold text-slate-500 mb-1">Task Title *</label><input id="crmTaskTitle" required class="w-full px-3 py-2 border rounded-lg text-sm"></div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 mb-1">Priority</label>
+            <select id="crmTaskPriority" class="w-full px-3 py-2 border rounded-lg text-sm">
+              <option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option><option value="urgent">Urgent</option>
+            </select>
+          </div>
+          <div><label class="block text-xs font-semibold text-slate-500 mb-1">Contact</label><select id="taskContactSelect" class="w-full px-3 py-2 border rounded-lg text-sm"></select></div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="block text-xs font-semibold text-slate-500 mb-1">Due Date</label><input type="datetime-local" id="crmTaskDueAt" class="w-full px-3 py-2 border rounded-lg text-sm"></div>
+          <div><label class="block text-xs font-semibold text-slate-500 mb-1">Reminder At</label><input type="datetime-local" id="crmTaskReminderAt" class="w-full px-3 py-2 border rounded-lg text-sm"></div>
+        </div>
+        <div><label class="block text-xs font-semibold text-slate-500 mb-1">Assignee</label><select id="taskAssignedTo" class="w-full px-3 py-2 border rounded-lg text-sm"></select></div>
+        <div><label class="block text-xs font-semibold text-slate-500 mb-1">Description</label><textarea id="crmTaskDesc" rows="2" class="w-full px-3 py-2 border rounded-lg text-sm"></textarea></div>
+        <div class="flex justify-end space-x-2 pt-2">
+          <button type="button" onclick="closeModal('crmTaskModal')" class="px-4 py-2 border rounded-lg text-sm text-slate-600">Cancel</button>
+          <button type="submit" class="px-4 py-2 bg-brand-600 text-white font-semibold rounded-lg text-sm">Create Task</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- CSV IMPORT MODAL (Prompt 8 wires full handler) -->
+  <div id="csvImportModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl border border-slate-200 space-y-4">
+      <div class="flex justify-between items-center">
+        <h3 id="csvImportTitle" class="text-lg font-bold text-slate-900">Import CSV</h3>
+        <button onclick="closeModal('csvImportModal')" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div id="csvImportBody" class="space-y-3 text-xs"></div>
+    </div>
+  </div>
+
+  <!-- TOAST CONTAINER -->
+  <div id="toastContainer" class="fixed top-20 right-5 z-50 space-y-2 pointer-events-none"></div>
+
+  <!-- CRM COPILOT CHATBOT WIDGET -->
+  <div id="crmChatbotRoot" class="hidden">
+    <button id="crmChatToggleBtn" type="button" onclick="toggleCrmChat()"
+      class="fixed bottom-5 right-5 z-40 flex items-center space-x-2 bg-brand-600 hover:bg-brand-700 text-white font-semibold px-4 py-3 rounded-full shadow-xl shadow-indigo-200 transition">
+      <i class="fa-solid fa-robot text-base"></i>
+      <span class="text-xs sm:text-sm">CRM Assistant</span>
+    </button>
+
+    <div id="crmChatPanel" class="hidden fixed bottom-20 right-4 sm:right-5 z-40 w-[calc(100vw-2rem)] sm:w-[420px] h-[540px] max-h-[76vh] bg-white rounded-2xl border border-slate-200 shadow-2xl flex flex-col overflow-hidden">
+      <div class="bg-slate-900 text-white px-4 py-3 flex items-center justify-between shrink-0">
+        <div class="flex items-center space-x-2.5">
+          <div class="w-8 h-8 rounded-xl bg-brand-600 flex items-center justify-center"><i class="fa-solid fa-robot text-sm"></i></div>
+          <div>
+            <h4 class="text-xs font-bold leading-tight">SaaSForge CRM Copilot</h4>
+            <p id="crmChatOrgSubtitle" class="text-[10px] text-emerald-300 flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400 inline-block"></span><span>Connected · Ready to help</span></p>
+          </div>
+        </div>
+        <div class="flex items-center space-x-2">
+          <button type="button" onclick="clearCrmChatHistory()" title="Clear Chat" class="text-slate-300 hover:text-white text-xs px-1.5 py-1"><i class="fa-solid fa-trash-can"></i></button>
+          <button type="button" onclick="toggleCrmChat(false)" title="Close" class="text-slate-300 hover:text-white text-sm px-1.5 py-1"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+      </div>
+
+      <div id="crmChatMessages" class="flex-1 overflow-y-auto p-3.5 space-y-3 bg-slate-50/70"></div>
+
+      <div class="border-t border-slate-200 bg-white p-2.5 space-y-2 shrink-0">
+        <div id="crmChatSuggestions" class="flex gap-1.5 overflow-x-auto pb-1"></div>
+        <form id="crmChatForm" onsubmit="handleSendCrmChat(event)" class="flex items-center space-x-2">
+          <input type="text" id="crmChatInput" placeholder="Ask about deals, leads, tasks, or say 'Add company...'" autocomplete="off"
+            class="flex-1 px-3 py-2 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-brand-500 focus:outline-none">
+          <button type="submit" class="px-3.5 py-2 bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold rounded-xl shrink-0">
+            <i class="fa-solid fa-paper-plane"></i>
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/js/crm_api.js"></script>
+  <script src="/static/js/crm_core.js"></script>
+  <script src="/static/js/crm_advanced.js"></script>
+  <script src="/static/js/crm_chatbot.js"></script>
+  <script src="/static/js/crm_ai.js"></script>
+</body>
+</html>

@@ -59,7 +59,7 @@ flowchart LR
 
 **Foundation Core:** `apps.common`, `apps.tenants`, and `apps.subscriptions` provide reusable SaaS infrastructure.
 
-**Consumer Applications:** `apps.projects` (TaskFlow) and `apps.contacts` (CRM) are optional reference applications. They can be disabled using `DJANGO_ENABLE_DEMO_APPS=false` without modifying the Foundation core.
+**Consumer Applications:** `apps.crm` (General-Purpose CRM), `apps.projects` (TaskFlow), and `apps.contacts` are optional multi-tenant applications. They can be disabled using `DJANGO_ENABLE_DEMO_APPS=false` without modifying the Foundation core.
 
 ## Technology Stack
 
@@ -130,7 +130,8 @@ Executing `setup` runs an idempotent 10-step pipeline without overwriting existi
 
 Once setup completes:
 
-* **Dashboard / API Root:** http://localhost:8000/
+* **SaaSForge CRM Portal:** http://localhost:8000/crm/
+* **TaskFlow / Dashboard Root:** http://localhost:8000/
 * **Health Check:** http://localhost:8000/api/health/
 * **Swagger UI (OpenAPI):** http://localhost:8000/api/docs/
 * **ReDoc:** http://localhost:8000/api/redoc/
@@ -168,7 +169,7 @@ Open **http://localhost:8000/admin/** and sign in with the administrator account
 
 When an organization is created via `POST /api/organizations/`, SaaSForge:
 1. Creates a central `Tenant` record with a generated `tenant_<uuid>` alias (`provisioning_status=pending`).
-2. Connects to PostgreSQL via `TENANT_DATABASE_ADMIN_URL`, acquires an advisory lock, runs `CREATE DATABASE tenant_<uuid> OWNER <default_user>`, registers the alias dynamically, and runs tenant-app migrations (`projects`, `contacts`).
+2. Connects to PostgreSQL via `TENANT_DATABASE_ADMIN_URL`, acquires an advisory lock, runs `CREATE DATABASE tenant_<uuid> OWNER <default_user>`, registers the alias dynamically, and runs tenant-app migrations (`projects`, `contacts`, `crm`).
 3. Assigns the default Free subscription plan and marks the tenant `ready`.
 
 Verify the full tenant lifecycle (creation, migrations, routing, live Celery worker tenant-context execution, cross-tenant isolation, and cleanup of isolated test resources):
@@ -227,6 +228,19 @@ pip install -e ".[dev]"
 ```
 
 </details>
+
+---
+
+## SaaSForge CRM Application (`/crm/`)
+
+SaaSForge ships with a complete multi-tenant commercial CRM application powered by the Foundation's isolated tenant databases, RBAC (`OWNER` / `ADMIN` / `MEMBER` / `VIEWER`), quota engine, transactional outbox, and Celery scheduler:
+
+* **Dashboard (`/crm/`):** Real-time Contacts, Companies, Leads, Open Pipeline, Weighted Forecast, Won Revenue, Conversion & Win rates, stage bar charts, upcoming tasks/activities, and recent organization updates.
+* **Contacts & Companies (`/api/crm/contacts/`, `/api/crm/companies/`):** B2B company profiles, linked contacts, duplicate email/domain guards, lifecycle stages, slide-over detail drawer, pinned notes, and unified activity timelines (`/api/crm/timeline/`).
+* **Leads & Atomic Conversion (`/api/crm/leads/`, `/api/crm/leads/{id}/convert/`):** Lead scoring (`0–100`), status/source filtering, and single-click atomic conversion into Company + Contact + Deal.
+* **Deals & Sales Pipeline (`/api/crm/deals/`, `/api/crm/stages/`, `/api/crm/deals/kanban/`):** Configurable stages per tenant, drag-and-drop Kanban board, weighted revenue math, and atomic `move-stage` transitions.
+* **Activities, Tasks & Reminders (`/api/crm/activities/`, `/api/crm/tasks/`, `/api/crm/notes/`):** Call/meeting/email/follow-up tracking (auto-updating `last_contacted_at`), priority tasks with overdue filtering, and periodic Celery reminder dispatch (`process_due_crm_reminders`).
+* **Custom Fields, Sanitized CSV I/O & Reports (`/api/crm/custom-fields/`, `/api/crm/import/`, `/api/crm/export/`, `/api/crm/reports/`, `/api/crm/search/`):** Tenant-defined dynamic schema fields enforced server-side, formula-injection-safe CSV export, dry-run CSV import wizard, global search, and revenue/source/team analytics.
 
 ## Demo Videos
 

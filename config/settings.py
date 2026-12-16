@@ -179,6 +179,8 @@ ENABLE_DEMO_APPS = _environment_bool("DJANGO_ENABLE_DEMO_APPS", True)
 DEMO_SAAS_APPS = [
     "apps.projects",  # TaskFlow demo product
     "apps.contacts",  # CRM contacts demo
+    "apps.crm",  # SaaSForge general-purpose CRM
+    "apps.crm_ai",  # AI intelligence layer for SaaSForge CRM
 ] if ENABLE_DEMO_APPS else []
 
 INSTALLED_APPS = DJANGO_CORE_APPS + THIRD_PARTY_APPS + FOUNDATION_APPS + DEMO_SAAS_APPS
@@ -279,6 +281,7 @@ USE_I18N = True
 USE_TZ = True
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+STATICFILES_DIRS = [BASE_DIR / "static"] if (BASE_DIR / "static").exists() else []
 STORAGES = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
     "staticfiles": {
@@ -329,6 +332,8 @@ SIMPLE_JWT = {
 
 CELERY_BROKER_URL = REDIS_URL
 CELERY_RESULT_BACKEND = REDIS_URL
+CELERY_TIMEZONE = TIME_ZONE
+CELERY_ENABLE_UTC = True
 CELERY_TASK_TRACK_STARTED = True
 CELERY_TASK_TIME_LIMIT = 30 * 60
 CELERY_BEAT_SCHEDULE = {
@@ -336,7 +341,38 @@ CELERY_BEAT_SCHEDULE = {
         "task": "apps.subscriptions.tasks.expire_subscriptions",
         "schedule": 60 * 60,
     },
+    "process-crm-task-reminders": {
+        "task": "apps.crm.tasks.process_due_crm_reminders",
+        "schedule": 5 * 60,
+    },
+    "recompute-crm-ai-health-scores": {
+        "task": "apps.crm_ai.tasks.recompute_tenant_health_scores",
+        "schedule": 6 * 60 * 60,
+    },
+    "scan-stale-leads-workflows": {
+        "task": "apps.crm_ai.tasks.scan_stale_leads_for_workflows",
+        "schedule": 60 * 60,
+    },
 }
+
+# Gemini / AI Infrastructure Configuration
+GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
+AI_PROVIDER_MODE = os.environ.get("AI_PROVIDER_MODE", "auto").strip().lower()
+if AI_PROVIDER_MODE not in {"auto", "live", "mock"}:
+    raise ValueError("AI_PROVIDER_MODE must be set to auto, live, or mock")
+GEMINI_MODEL_FAST = os.environ.get("GEMINI_MODEL_FAST", "gemini-3.5-flash-lite").strip()
+GEMINI_MODEL_REASONING = os.environ.get("GEMINI_MODEL_REASONING", "gemini-3.5-flash").strip()
+GEMINI_EMBEDDING_MODEL = os.environ.get("GEMINI_EMBEDDING_MODEL", "gemini-embedding-001").strip()
+try:
+    GEMINI_EMBEDDING_DIM = int(os.environ.get("GEMINI_EMBEDDING_DIM", "768"))
+    GEMINI_TIMEOUT_SECONDS = int(os.environ.get("GEMINI_TIMEOUT_SECONDS", "20"))
+    GEMINI_MAX_RETRIES = int(os.environ.get("GEMINI_MAX_RETRIES", "2"))
+except ValueError as exc:
+    raise ValueError(
+        "GEMINI_EMBEDDING_DIM, GEMINI_TIMEOUT_SECONDS, and GEMINI_MAX_RETRIES must be integers"
+    ) from exc
+if GEMINI_EMBEDDING_DIM < 64 or GEMINI_EMBEDDING_DIM > 3072:
+    raise ValueError("GEMINI_EMBEDDING_DIM must be between 64 and 3072")
 
 if IS_PRODUCTION:
     for required_security_setting in (

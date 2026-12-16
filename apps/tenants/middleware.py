@@ -15,6 +15,7 @@ class TenantMiddleware:
         central_path = (
             request.path == "/"
             or request.path.startswith("/dashboard/")
+            or request.path.startswith("/crm/")
             or request.path.startswith("/static/")
             or request.path.startswith("/admin/")
             or request.path.startswith("/api/auth/")

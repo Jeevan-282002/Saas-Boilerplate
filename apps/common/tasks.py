@@ -8,7 +8,7 @@ from django.db import close_old_connections, transaction
 from django.utils import timezone
 
 from apps.common.tracing import clear_correlation_id, get_correlation_id, set_correlation_id
-from apps.tenants.context import clear_tenant_alias, set_tenant_alias
+from apps.tenants.context import clear_tenant_alias, get_tenant_alias, set_tenant_alias
 from apps.tenants.provisioning import register_tenant_database
 
 logger = logging.getLogger(__name__)
@@ -25,8 +25,12 @@ class TenantAwareTask(Task):
     typing = False
 
     def __call__(self, *args: Any, **kwargs: Any) -> Any:
-        tenant_alias = kwargs.pop("_tenant_alias", None)
-        correlation_id = kwargs.pop("_correlation_id", None)
+        run_kwargs = dict(kwargs)
+        req_kwargs = getattr(self.request, "kwargs", None) or {}
+        tenant_alias = run_kwargs.pop("_tenant_alias", None) or req_kwargs.get("_tenant_alias")
+        correlation_id = run_kwargs.pop("_correlation_id", None) or req_kwargs.get(
+            "_correlation_id"
+        )
 
         alias_token = None
         corr_token = None
@@ -46,7 +50,7 @@ class TenantAwareTask(Task):
         try:
             if not is_testing:
                 close_old_connections()
-            return super().__call__(*args, **kwargs)
+            return super().__call__(*args, **run_kwargs)
         finally:
             if alias_token is not None:
                 clear_tenant_alias(alias_token)
@@ -54,6 +58,18 @@ class TenantAwareTask(Task):
                 clear_correlation_id(corr_token)
             if not is_testing:
                 close_old_connections()
+
+    def retry(self, args=None, kwargs=None, **options: Any) -> Any:
+        base_kwargs = dict(
+            kwargs if kwargs is not None else (getattr(self.request, "kwargs", None) or {})
+        )
+        active_alias = get_tenant_alias()
+        active_corr = get_correlation_id()
+        if active_alias and "_tenant_alias" not in base_kwargs:
+            base_kwargs["_tenant_alias"] = active_alias
+        if active_corr and "_correlation_id" not in base_kwargs:
+            base_kwargs["_correlation_id"] = active_corr
+        return super().retry(args=args, kwargs=base_kwargs, **options)
 
 
 def emit_outbox_event(
