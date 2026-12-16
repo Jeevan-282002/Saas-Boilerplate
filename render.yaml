@@ -1,0 +1,43 @@
+services:
+  - type: keyvalue
+    name: saasforge-redis
+    plan: free
+    maxmemoryPolicy: noeviction
+    ipAllowList: []
+
+  - type: web
+    name: saasforge-crm
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerCommand: >-
+      sh -c 'export DJANGO_ALLOWED_HOSTS="${DJANGO_ALLOWED_HOSTS:-${RENDER_EXTERNAL_HOSTNAME}}";
+      export DJANGO_CACHE_URL="${DJANGO_CACHE_URL:-$REDIS_URL}";
+      export TENANT_DATABASE_ADMIN_URL="${TENANT_DATABASE_ADMIN_URL:-$DATABASE_URL}";
+      python manage.py migrate --database default --noinput &&
+      python manage.py shell -c "from apps.subscriptions.models import Plan; Plan.objects.get_or_create(code=\"free\", defaults={\"name\":\"Free\",\"price\":0})" &&
+      exec gunicorn config.wsgi:application --bind 0.0.0.0:${PORT:-8000} --workers 2 --timeout 60 --graceful-timeout 30 --access-logfile - --error-logfile -'
+    envVars:
+      - key: DJANGO_ENV
+        value: production
+      - key: DJANGO_DEBUG
+        value: "false"
+      - key: DJANGO_SECRET_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: saasforge-redis
+          property: connectionString
+      - key: DJANGO_SECURE_SSL_REDIRECT
+        value: "true"
+      - key: DJANGO_SECURE_HSTS_SECONDS
+        value: "31536000"
+      - key: DJANGO_TRUST_X_FORWARDED_PROTO
+        value: "true"
+      - key: AI_PROVIDER_MODE
+        value: auto
+      - key: GEMINI_API_KEY
+        sync: false
