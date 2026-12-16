@@ -16,6 +16,7 @@ COPY config ./config
 COPY apps ./apps
 COPY templates ./templates
 COPY static ./static
+COPY scripts/start_web.py ./scripts/start_web.py
 COPY manage.py ./
 RUN DJANGO_ENV=development DJANGO_SECRET_KEY=build-only-secret DJANGO_DEBUG=true python manage.py collectstatic --noinput
 RUN chown -R django:django /app
